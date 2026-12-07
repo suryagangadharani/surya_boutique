@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { getDesignDetailsData } from '../../../lib/db';
 import { formatDesignCode } from '../../../lib/defaults';
 import { DesignDetailsClient } from '../../../components/DesignDetailsClient';
@@ -24,6 +25,12 @@ export async function generateMetadata({ params }) {
 export default async function DesignDetailsPage({ params }) {
   const { code } = await params;
   const data = await getDesignDetailsData(code);
+
+  // Preserve compatibility with legacy /design/SB-XXXXXXXX or UUID URLs via canonical redirect
+  if (data.matchedByLegacy && data.design?.design_code) {
+    redirect(`/design/${encodeURIComponent(data.design.design_code)}`);
+  }
+
   return (
     <DesignDetailsClient
       design={data.design}

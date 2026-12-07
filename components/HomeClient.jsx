@@ -9,19 +9,15 @@ import {
   formatDesignCode,
   toSlug,
 } from '../lib/defaults';
+import { getCategoryDisplayName, getDesignDisplayTitle } from '../lib/i18n';
+import { useLanguage } from './LanguageProvider';
 import { SiteHeader } from './SiteHeader';
 import { HeroSlider } from './HeroSlider';
 import { SiteFooter } from './SiteFooter';
 import { CategoryIcon, LotusDividerOrnament, ServiceIcon } from './Ornaments';
 
-const SERVICES = [
-  { key: 'custom', label: 'Custom\nDesigns' },
-  { key: 'stitching', label: 'Perfect\nStitching' },
-  { key: 'quality', label: 'Premium\nQuality' },
-  { key: 'delivery', label: 'On-Time\nDelivery' },
-];
-
 export function HomeClient({ initialData }) {
+  const { lang, t } = useLanguage();
   const {
     designs = [],
     categories = DEFAULT_CATEGORIES,
@@ -34,6 +30,13 @@ export function HomeClient({ initialData }) {
   const visibleCategories = (categories && categories.length ? categories : DEFAULT_CATEGORIES).filter(
     (c) => c.visible !== false
   );
+
+  const services = [
+    { key: 'custom', label: t.servicesCustom },
+    { key: 'stitching', label: t.servicesStitching },
+    { key: 'quality', label: t.servicesQuality },
+    { key: 'delivery', label: t.servicesDelivery },
+  ];
 
   // Restore scroll position when returning from Design Details page
   useEffect(() => {
@@ -62,9 +65,18 @@ export function HomeClient({ initialData }) {
     el.scrollBy({ left: direction * step, behavior: 'smooth' });
   }
 
+  const craftTitle =
+    lang === 'te'
+      ? settings.craft_title_te || DEFAULT_SETTINGS.craft_title_te
+      : settings.craft_title || DEFAULT_SETTINGS.craft_title;
+  const craftSubtitle =
+    lang === 'te'
+      ? settings.craft_subtitle_te || DEFAULT_SETTINGS.craft_subtitle_te
+      : settings.craft_subtitle || DEFAULT_SETTINGS.craft_subtitle;
+
   return (
     <div className="sb-page-shell">
-      <SiteHeader categories={visibleCategories} settings={settings} />
+      <SiteHeader categories={visibleCategories} settings={settings} isHome />
 
       <main className="sb-main">
         {/* 1. Royal Hero Banner Slider */}
@@ -74,7 +86,7 @@ export function HomeClient({ initialData }) {
         <section className="sb-services-wrap" aria-label="Boutique Service Highlights">
           <div className="sb-container">
             <div className="sb-services-card">
-              {SERVICES.map((svc, idx) => (
+              {services.map((svc, idx) => (
                 <div key={svc.key} className="sb-service-item">
                   {idx > 0 && <span className="sb-service-divider" aria-hidden="true" />}
                   <div className="sb-service-content">
@@ -92,13 +104,14 @@ export function HomeClient({ initialData }) {
           <div className="sb-container">
             <div className="sb-ornamental-heading">
               <LotusDividerOrnament side="left" className="sb-heading-ornament" />
-              <h2>Our Collections</h2>
+              <h2>{t.ourCollections}</h2>
               <LotusDividerOrnament side="right" className="sb-heading-ornament" />
             </div>
 
             <div className="sb-collections-grid">
               {visibleCategories.map((cat) => {
                 const slug = cat.slug || toSlug(cat.name);
+                const catName = getCategoryDisplayName(cat, lang);
                 return (
                   <Link
                     key={cat.id || cat.name}
@@ -108,7 +121,7 @@ export function HomeClient({ initialData }) {
                     <div className="sb-collection-media">
                       <img
                         src={cat.cover_image || '/images/cat-maggam.jpg'}
-                        alt={cat.name}
+                        alt={catName}
                         loading="lazy"
                       />
                     </div>
@@ -116,7 +129,7 @@ export function HomeClient({ initialData }) {
                       <div className="sb-collection-icon-wrap">
                         <CategoryIcon iconKey={cat.icon_key || slug} className="sb-collection-svg" />
                       </div>
-                      <span className="sb-collection-name">{cat.name}</span>
+                      <span className="sb-collection-name">{catName}</span>
                       <span className="sb-collection-arrow" aria-hidden="true">
                         ›
                       </span>
@@ -141,8 +154,8 @@ export function HomeClient({ initialData }) {
               </div>
 
               <div className="sb-craft-center">
-                <h2>{settings.craft_title || 'Your Design ♦ Our Craftsmanship'}</h2>
-                <p>{settings.craft_subtitle || 'Maggam Work | Computer Work | Stitching | Custom Designs'}</p>
+                <h2>{craftTitle}</h2>
+                <p>{craftSubtitle}</p>
               </div>
 
               <div className="sb-craft-right">
@@ -156,12 +169,12 @@ export function HomeClient({ initialData }) {
           </div>
         </section>
 
-        {/* 5. Latest Designs Carousel (Real PostgreSQL Designs Linking to Design Details) */}
+        {/* 5. Latest Designs Carousel */}
         <section id="latest-designs" className="sb-section sb-latest-section">
           <div className="sb-container">
             <div className="sb-ornamental-heading">
               <LotusDividerOrnament side="left" className="sb-heading-ornament" />
-              <h2>Latest Designs</h2>
+              <h2>{t.latestDesigns}</h2>
               <LotusDividerOrnament side="right" className="sb-heading-ornament" />
             </div>
 
@@ -179,6 +192,7 @@ export function HomeClient({ initialData }) {
                 <div ref={carouselRef} className="sb-carousel-track">
                   {designs.map((item) => {
                     const code = formatDesignCode(item);
+                    const displayTitle = getDesignDisplayTitle(item, lang);
                     return (
                       <Link
                         key={item.id}
@@ -187,12 +201,12 @@ export function HomeClient({ initialData }) {
                         onClick={rememberScroll}
                       >
                         <div className="sb-design-photo-wrap">
-                          <img src={item.thumbnail || item.image} alt={item.title} loading="lazy" />
-                          {item.featured && <span className="sb-featured-badge">Featured</span>}
+                          <img src={item.thumbnail || item.image} alt={displayTitle} loading="lazy" />
+                          {item.featured && <span className="sb-featured-badge">{t.featuredBadge}</span>}
                         </div>
                         <div className="sb-design-tile-caption">
                           <small>{code}</small>
-                          <h3>{item.title}</h3>
+                          <h3>{displayTitle}</h3>
                         </div>
                       </Link>
                     );
@@ -210,18 +224,15 @@ export function HomeClient({ initialData }) {
               </div>
             ) : (
               <div className="sb-empty-card">
-                <p className="sb-empty-title">New Bridal &amp; Boutique Creations Coming Soon</p>
-                <p className="sb-empty-sub">
-                  Our artisans in Jangareddygudem are curating fresh Maggam work and custom blouse designs.
-                  Browse our collections above or contact us on WhatsApp for bespoke orders.
-                </p>
+                <p className="sb-empty-title">{t.emptyLatestTitle}</p>
+                <p className="sb-empty-sub">{t.emptyLatestSub}</p>
               </div>
             )}
           </div>
         </section>
       </main>
 
-      <SiteFooter settings={settings} />
+      <SiteFooter settings={settings} categories={visibleCategories} showDirections />
     </div>
   );
 }

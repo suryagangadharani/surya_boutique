@@ -2,9 +2,12 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { buildWhatsAppLink, DEFAULT_BANNERS, DEFAULT_SETTINGS } from '../lib/defaults';
+import { getBannerDisplayCopy } from '../lib/i18n';
+import { useLanguage } from './LanguageProvider';
 import { DiamondFlourish, WhatsAppIcon } from './Ornaments';
 
 export function HeroSlider({ banners = DEFAULT_BANNERS, settings = DEFAULT_SETTINGS }) {
+  const { lang, t } = useLanguage();
   const activeBanners = (banners && banners.length ? banners : DEFAULT_BANNERS).filter(
     (b) => b.active !== false
   );
@@ -29,7 +32,7 @@ export function HeroSlider({ banners = DEFAULT_BANNERS, settings = DEFAULT_SETTI
   const current = slides[index] || slides[0];
   const waHref = buildWhatsAppLink(
     settings.whatsapp_number,
-    `Hello Surya Boutique, I would like to enquire about ${current.title_gold} ${current.title_ivory}.`
+    `నమస్తే సూర్య బొటిక్ 🙏\n\n${current.title_gold} ${current.title_ivory} గురించి వివరాలు తెలియజేయండి.`
   );
 
   function handleTouchStart(e) {
@@ -62,7 +65,8 @@ export function HeroSlider({ banners = DEFAULT_BANNERS, settings = DEFAULT_SETTI
       <div className="sb-hero-silk" aria-hidden="true" />
 
       <div className="sb-hero-stage">
-        {slides.map((slide, i) => {
+        {slides.map((rawSlide, i) => {
+          const slide = getBannerDisplayCopy(rawSlide, lang);
           const isCurrent = i === index;
           return (
             <div
@@ -96,21 +100,18 @@ export function HeroSlider({ banners = DEFAULT_BANNERS, settings = DEFAULT_SETTI
                     )}
                   </h1>
 
-                  {slide.telugu_text && (
-                    <p className="sb-hero-telugu">{slide.telugu_text}</p>
-                  )}
+                  {slide.telugu_text && <p className="sb-hero-telugu">{slide.telugu_text}</p>}
 
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="sb-hero-cta"
-                  >
+                  <a href={waHref} target="_blank" rel="noreferrer" className="sb-hero-cta">
                     <WhatsAppIcon className="sb-hero-cta-icon" />
                     <span className="sb-hero-cta-text">
-                      {slide.cta_text || 'ఇప్పుడే సంప్రదించండి'}
+                      {lang === 'te'
+                        ? slide.cta_text || t.heroSlideDefaultCta
+                        : slide.cta_text || t.heroSlideDefaultCta}
                     </span>
-                    <span className="sb-hero-cta-arrow" aria-hidden="true">›</span>
+                    <span className="sb-hero-cta-arrow" aria-hidden="true">
+                      ›
+                    </span>
                   </a>
                 </div>
               </div>
@@ -119,7 +120,6 @@ export function HeroSlider({ banners = DEFAULT_BANNERS, settings = DEFAULT_SETTI
         })}
       </div>
 
-      {/* Slider Indicators */}
       {slides.length > 1 && (
         <div className="sb-hero-dots" role="tablist" aria-label="Banner slides">
           {slides.map((slide, i) => (

@@ -1,4 +1,5 @@
 import './style.css';
+import { LanguageProvider } from '../components/LanguageProvider';
 
 export const metadata = {
   title: 'Surya Boutique | Royal Bridal Maggam Work & Custom Designs — Jangareddygudem',
@@ -17,7 +18,9 @@ export default function RootLayout({ children }) {
           href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

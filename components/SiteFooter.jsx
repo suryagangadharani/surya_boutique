@@ -1,20 +1,41 @@
 'use client';
 
 import Link from 'next/link';
-import { buildWhatsAppLink, DEFAULT_SETTINGS } from '../lib/defaults';
-import { InstagramIcon, SupportHeadsetIcon, WhatsAppIcon } from './Ornaments';
+import { buildWhatsAppLink, DEFAULT_CATEGORIES, DEFAULT_SETTINGS, toSlug } from '../lib/defaults';
+import { getCategoryDisplayName } from '../lib/i18n';
+import { useLanguage } from './LanguageProvider';
+import { InstagramIcon, LocationPinIcon, SupportHeadsetIcon, WhatsAppIcon } from './Ornaments';
 
-export function SiteFooter({ settings = DEFAULT_SETTINGS }) {
+export function SiteFooter({
+  settings = DEFAULT_SETTINGS,
+  categories = DEFAULT_CATEGORIES,
+  showDirections = false,
+}) {
+  const { lang, t } = useLanguage();
+
   const waHref = buildWhatsAppLink(
     settings.whatsapp_number,
-    'Hello Surya Boutique, I would like to enquire about blouse designs & stitching.'
+    'నమస్తే సూర్య బొటిక్ 🙏\n\nబ్లౌజ్ డిజైన్స్ మరియు స్టిచింగ్ గురించి వివరాలు తెలుసుకోవాలి.'
   );
   const instagramHref = settings.instagram_url || 'https://www.instagram.com/Surya_Boutique_Jrg/';
   const phone = settings.phone || '8500441833';
-  const location = settings.location || 'Jangareddygudem, Andhra Pradesh';
+  const locationText =
+    lang === 'te'
+      ? settings.location_te || DEFAULT_SETTINGS.location_te
+      : settings.location || DEFAULT_SETTINGS.location;
+  const aboutText =
+    lang === 'te'
+      ? settings.about_text_te || DEFAULT_SETTINGS.about_text_te
+      : settings.about_text || DEFAULT_SETTINGS.about_text;
+
   const contactTelugu =
     settings.contact_telugu || 'బ్లౌజ్ డిజైన్స్, స్టిచింగ్ కోసం ఇప్పుడే సంప్రదించండి !';
-  const contactCta = settings.contact_cta || 'WhatsApp Now';
+  const contactCta = lang === 'te' ? t.whatsappNow : settings.contact_cta || t.whatsappNow;
+  const mapsUrl = String(settings.google_maps_url || '').trim();
+
+  const visibleCategories = (categories && categories.length ? categories : DEFAULT_CATEGORIES)
+    .filter((c) => c.visible !== false)
+    .slice(0, 6);
 
   return (
     <footer id="contact-us" className="sb-footer-wrap">
@@ -39,28 +60,47 @@ export function SiteFooter({ settings = DEFAULT_SETTINGS }) {
         <div className="sb-container sb-subfooter-grid">
           <div className="sb-subfooter-brand">
             <h3>{settings.brand_name || 'SURYA BOUTIQUE'}</h3>
-            <p>{settings.about_text || DEFAULT_SETTINGS.about_text}</p>
+            <p>{aboutText}</p>
           </div>
+
           <div className="sb-subfooter-col">
-            <h4>Visit &amp; Contact</h4>
-            <p>{location}</p>
+            <h4>{t.visitContact}</h4>
+            <p>{locationText}</p>
+
+            {/* Show Get Directions ONLY in homepage footer when admin has configured exact Maps URL */}
+            {showDirections && mapsUrl && (
+              <p className="sb-directions-wrap">
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="sb-directions-link"
+                >
+                  <LocationPinIcon className="sb-directions-pin" />
+                  <span>{t.getDirections}</span>
+                </a>
+              </p>
+            )}
+
             <p>
-              Phone: <a href={`tel:+91${phone.replace(/[^0-9]/g, '')}`}>+91 {phone}</a>
+              {t.phoneLabel}: <a href={`tel:+91${phone.replace(/[^0-9]/g, '')}`}>+91 {phone}</a>
             </p>
             <p>
-              Instagram:{' '}
+              {t.instagramLabel}:{' '}
               <a href={instagramHref} target="_blank" rel="noreferrer">
                 {settings.instagram_handle || '@Surya_Boutique_Jrg'}
               </a>
             </p>
           </div>
+
           <div className="sb-subfooter-col">
-            <h4>Collections</h4>
+            <h4>{t.collectionsHeading}</h4>
             <div className="sb-subfooter-links">
-              <Link href="/category/maggam-designs">Maggam Designs</Link>
-              <Link href="/category/computer-designs">Computer Designs</Link>
-              <Link href="/category/dresses">Dresses</Link>
-              <Link href="/category/blouses">Blouses</Link>
+              {visibleCategories.map((cat) => (
+                <Link key={cat.id || cat.name} href={`/category/${cat.slug || toSlug(cat.name)}`}>
+                  {getCategoryDisplayName(cat, lang)}
+                </Link>
+              ))}
             </div>
             <div className="sb-subfooter-socials">
               <a href={instagramHref} target="_blank" rel="noreferrer" aria-label="Instagram">
@@ -73,7 +113,7 @@ export function SiteFooter({ settings = DEFAULT_SETTINGS }) {
           </div>
         </div>
         <div className="sb-subfooter-copy">
-          © {new Date().getFullYear()} Surya Boutique · {location} · Royal Bridal Craftsmanship
+          © {new Date().getFullYear()} Surya Boutique · {locationText} · {t.footerRights}
         </div>
       </div>
 

@@ -231,3 +231,57 @@ export function SupportHeadsetIcon({ className = 'w-11 h-11' }) {
     </svg>
   );
 }
+
+
+export function LanguageSwitchIcon({ lang = 'en', className = '' }) {
+  return (
+    <span className={`sb-lang-badge ${className}`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="sb-lang-svg">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3.5 9h17M3.5 15h17" />
+      </svg>
+      <span className="sb-lang-code">{lang === 'te' ? 'EN' : 'తె'}</span>
+    </span>
+  );
+}
+
+export function LoginDoorIcon({ className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className} aria-hidden="true">
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 16l4-4-4-4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14 12H4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function LocationPinIcon({ className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+    </svg>
+  );
+}
+
+export function SearchMagnifierIcon({ className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className={className} aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-4-4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function SlidersFilterIcon({ className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
+      <line x1="4" y1="7" x2="20" y2="7" strokeLinecap="round" />
+      <circle cx="9" cy="7" r="2.2" fill="#650022" />
+      <line x1="4" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <circle cx="15" cy="12" r="2.2" fill="#650022" />
+      <line x1="4" y1="17" x2="20" y2="17" strokeLinecap="round" />
+      <circle cx="10" cy="17" r="2.2" fill="#650022" />
+    </svg>
+  );
+}

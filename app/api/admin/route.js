@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { admin, verifySameOrigin } from '../../../lib/auth';
 import {
+  allocateNextDesignCode,
   attachCoverAndCounts,
   getMaxImagesPerDesign,
   hasDatabase,
@@ -99,8 +100,10 @@ export async function POST(request) {
       : [];
 
     const title = String(form.get('title') || '').trim();
+    const titleTe = String(form.get('title_te') || '').trim();
     const category = String(form.get('category') || '').trim();
     const description = String(form.get('description') || '').trim();
+    const descriptionTe = String(form.get('description_te') || '').trim();
     const price = String(form.get('price') || '').trim();
     const featured = form.get('featured') === 'on' || form.get('featured') === 'true';
     const publishedRaw = form.get('published');
@@ -135,7 +138,6 @@ export async function POST(request) {
         : 0;
 
     const id = randomUUID();
-    const designCode = `SB-${id.slice(0, 8).toUpperCase()}`;
     const sql = await init();
 
     for (let i = 0; i < files.length; i += 1) {
@@ -151,21 +153,11 @@ export async function POST(request) {
     const coverFile = savedFiles[coverIndex] || savedFiles[0];
 
     const created = await withTransaction(async (tx) => {
-      const slug = toSlug(category);
-      const existingCat = await tx`
-        SELECT id FROM categories WHERE lower(name) = lower(${category}) OR slug = ${slug} LIMIT 1
-      `;
-      if (!existingCat.length) {
-        await tx`
-          INSERT INTO categories (id, name, slug, cover_image, icon_key, sort_order, visible)
-          VALUES (${`cat-${randomUUID().slice(0, 8)}`}, ${category}, ${slug}, ${coverFile.imageUrl}, ${'maggam'}, ${20}, ${true})
-          ON CONFLICT DO NOTHING
-        `;
-      }
+      const designCode = await allocateNextDesignCode(tx, category);
 
       const designRows = await tx`
-        INSERT INTO designs (id, title, category, image, thumbnail, description, price, featured, published, design_code)
-        VALUES (${id}, ${title}, ${category}, ${coverFile.imageUrl}, ${coverFile.thumbnailUrl}, ${description}, ${price}, ${featured}, ${published}, ${designCode})
+        INSERT INTO designs (id, title, title_te, category, image, thumbnail, description, description_te, price, featured, published, design_code)
+        VALUES (${id}, ${title}, ${titleTe}, ${category}, ${coverFile.imageUrl}, ${coverFile.thumbnailUrl}, ${description}, ${descriptionTe}, ${price}, ${featured}, ${published}, ${designCode})
         RETURNING *
       `;
 
@@ -205,8 +197,10 @@ export async function PATCH(request) {
     const contentType = request.headers.get('content-type') || '';
     let id,
       title,
+      titleTe,
       category,
       description,
+      descriptionTe,
       price,
       featured,
       published,
@@ -218,8 +212,10 @@ export async function PATCH(request) {
       const form = await request.formData();
       id = String(form.get('id') || '').trim();
       title = String(form.get('title') || '').trim();
+      titleTe = String(form.get('title_te') || '').trim();
       category = String(form.get('category') || '').trim();
       description = String(form.get('description') || '').trim();
+      descriptionTe = String(form.get('description_te') || '').trim();
       price = String(form.get('price') || '').trim();
       featured = form.get('featured') === 'true' || form.get('featured') === 'on';
       published = form.get('published') === 'true' || form.get('published') === 'on';
@@ -240,8 +236,10 @@ export async function PATCH(request) {
       const d = await request.json();
       id = String(d.id || '').trim();
       title = String(d.title || '').trim();
+      titleTe = String(d.title_te || '').trim();
       category = String(d.category || '').trim();
       description = String(d.description || '').trim();
+      descriptionTe = String(d.description_te || '').trim();
       price = String(d.price || '').trim();
       featured = Boolean(d.featured);
       published = d.published === undefined ? true : Boolean(d.published);
@@ -261,17 +259,18 @@ export async function PATCH(request) {
       }
     }
 
+    // Note: design_code is intentionally immutable on edit
     const updated = await withTransaction(async (tx) => {
       const rows = newImageUrl
         ? await tx`
             UPDATE designs
-            SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}, image = ${newImageUrl}, thumbnail = ${newThumbUrl || ''}
+            SET title = ${title}, title_te = ${titleTe}, category = ${category}, description = ${description}, description_te = ${descriptionTe}, price = ${price}, featured = ${featured}, published = ${published}, image = ${newImageUrl}, thumbnail = ${newThumbUrl || ''}
             WHERE id = ${id}
             RETURNING *
           `
         : await tx`
             UPDATE designs
-            SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}
+            SET title = ${title}, title_te = ${titleTe}, category = ${category}, description = ${description}, description_te = ${descriptionTe}, price = ${price}, featured = ${featured}, published = ${published}
             WHERE id = ${id}
             RETURNING *
           `;

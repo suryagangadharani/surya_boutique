@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from './LanguageProvider';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
@@ -22,6 +23,7 @@ export function ImageZoomViewer({
   isOpen = false,
   onClose,
 }) {
+  const { t } = useLanguage();
   const [index, setIndex] = useState(initialIndex);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -287,8 +289,8 @@ export function ImageZoomViewer({
             className="sb-zoom-ctrl-btn"
             onClick={() => applyZoom(scale - 0.5)}
             disabled={scale <= MIN_ZOOM}
-            aria-label="Zoom out"
-            title="Zoom out (-)"
+            aria-label={t.zoomOut}
+            title={`${t.zoomOut} (-)`}
           >
             −
           </button>
@@ -298,8 +300,8 @@ export function ImageZoomViewer({
             className="sb-zoom-ctrl-btn"
             onClick={() => applyZoom(scale + 0.5)}
             disabled={scale >= MAX_ZOOM}
-            aria-label="Zoom in"
-            title="Zoom in (+)"
+            aria-label={t.zoomIn}
+            title={`${t.zoomIn} (+)`}
           >
             +
           </button>
@@ -308,17 +310,17 @@ export function ImageZoomViewer({
             className="sb-zoom-ctrl-btn sb-zoom-ctrl-text"
             onClick={resetZoom}
             disabled={scale === 1 && pan.x === 0 && pan.y === 0}
-            aria-label="Reset zoom"
-            title="Reset zoom (0)"
+            aria-label={t.resetZoom}
+            title={`${t.resetZoom} (0)`}
           >
-            Reset
+            {t.resetZoom}
           </button>
           <button
             type="button"
             className="sb-zoom-ctrl-btn"
             onClick={toggleFullscreen}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            aria-label={isFullscreen ? t.exitFullscreen : t.fullscreen}
+            title={isFullscreen ? t.exitFullscreen : t.fullscreen}
           >
             {isFullscreen ? '⤢' : '⛶'}
           </button>
@@ -326,8 +328,8 @@ export function ImageZoomViewer({
             type="button"
             className="sb-zoom-ctrl-btn sb-zoom-close-btn"
             onClick={handleClose}
-            aria-label="Close viewer"
-            title="Close (Esc)"
+            aria-label={t.closeViewer}
+            title={`${t.closeViewer} (Esc)`}
           >
             ×
           </button>
@@ -407,9 +409,7 @@ export function ImageZoomViewer({
             ))}
           </div>
         )}
-        <p className="sb-zoom-hint-text">
-          Pinch, double-tap, or scroll wheel to zoom up to 5× · Drag to pan · Swipe or arrows to switch
-        </p>
+        <p className="sb-zoom-hint-text">{t.zoomHint}</p>
       </div>
     </div>
   );

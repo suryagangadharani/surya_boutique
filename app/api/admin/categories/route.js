@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { admin, verifySameOrigin } from '../../../../lib/auth';
-import { init, hasDatabase } from '../../../../lib/db';
+import { findUniqueCategoryPrefix, hasDatabase, init } from '../../../../lib/db';
 import { safeDeleteLocalImage, saveUploadedFile } from '../../../../lib/storage';
-import { toSlug } from '../../../../lib/defaults';
+import { sanitizeCodePrefix, toSlug } from '../../../../lib/defaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +34,8 @@ export async function POST(request) {
   try {
     const contentType = request.headers.get('content-type') || '';
     let name = '';
+    let nameTe = '';
+    let rawPrefix = '';
     let iconKey = 'maggam';
     let visible = true;
     let coverImage = '/images/cat-maggam.jpg';
@@ -41,6 +43,8 @@ export async function POST(request) {
     if (contentType.includes('multipart/form-data')) {
       const form = await request.formData();
       name = String(form.get('name') || '').trim();
+      nameTe = String(form.get('name_te') || '').trim();
+      rawPrefix = String(form.get('code_prefix') || '').trim();
       iconKey = String(form.get('icon_key') || 'maggam').trim();
       visible = form.get('visible') !== 'false';
       const file = form.get('cover_image');
@@ -56,6 +60,8 @@ export async function POST(request) {
     } else {
       const body = await request.json();
       name = String(body.name || '').trim();
+      nameTe = String(body.name_te || '').trim();
+      rawPrefix = String(body.code_prefix || '').trim();
       iconKey = String(body.icon_key || 'maggam').trim();
       visible = body.visible !== false;
       if (body.cover_image) coverImage = String(body.cover_image).trim();
@@ -74,11 +80,28 @@ export async function POST(request) {
       return Response.json({ error: 'A category with this name already exists.' }, { status: 409 });
     }
 
+    let codePrefix = '';
+    if (rawPrefix) {
+      const clean = sanitizeCodePrefix(rawPrefix, name);
+      const conflict = await sql`
+        SELECT id, name FROM categories WHERE upper(code_prefix) = upper(${clean}) LIMIT 1
+      `;
+      if (conflict.length) {
+        return Response.json(
+          { error: `Prefix "${clean}" is already used by "${conflict[0].name}". Choose a unique prefix.` },
+          { status: 409 }
+        );
+      }
+      codePrefix = clean;
+    } else {
+      codePrefix = await findUniqueCategoryPrefix(sql, '', name);
+    }
+
     const maxOrder = await sql`SELECT COALESCE(MAX(sort_order), 0)::int AS max_order FROM categories`;
     const id = `cat-${randomUUID().slice(0, 8)}`;
     const rows = await sql`
-      INSERT INTO categories (id, name, slug, cover_image, icon_key, sort_order, visible)
-      VALUES (${id}, ${name}, ${slug}, ${coverImage}, ${iconKey}, ${(maxOrder[0]?.max_order ?? 0) + 1}, ${visible})
+      INSERT INTO categories (id, name, name_te, slug, cover_image, icon_key, code_prefix, next_seq, sort_order, visible)
+      VALUES (${id}, ${name}, ${nameTe}, ${slug}, ${coverImage}, ${iconKey}, ${codePrefix}, ${1}, ${(maxOrder[0]?.max_order ?? 0) + 1}, ${visible})
       RETURNING *
     `;
     return Response.json({ ok: true, category: { ...rows[0], design_count: 0 } });
@@ -113,10 +136,26 @@ export async function PATCH(request) {
       const current = currentRows[0];
 
       const nextName = String(body.name ?? current.name).trim();
+      const nextNameTe = String(body.name_te ?? current.name_te ?? '').trim();
       const nextSlug = nextName === current.name ? current.slug : toSlug(nextName);
       const nextVisible = body.visible === undefined ? current.visible : Boolean(body.visible);
       const nextIcon = String(body.icon_key ?? current.icon_key ?? 'maggam');
       const nextCover = String(body.cover_image ?? current.cover_image ?? '');
+      const nextPrefix = body.code_prefix
+        ? sanitizeCodePrefix(body.code_prefix, nextName)
+        : current.code_prefix;
+
+      if (nextPrefix && nextPrefix !== current.code_prefix) {
+        const conflict = await sql`
+          SELECT name FROM categories WHERE upper(code_prefix) = upper(${nextPrefix}) AND id <> ${id} LIMIT 1
+        `;
+        if (conflict.length) {
+          return Response.json(
+            { error: `Prefix "${nextPrefix}" is already used by "${conflict[0].name}".` },
+            { status: 409 }
+          );
+        }
+      }
 
       if (nextName !== current.name) {
         await sql`UPDATE designs SET category = ${nextName} WHERE category = ${current.name}`;
@@ -124,7 +163,7 @@ export async function PATCH(request) {
 
       const updated = await sql`
         UPDATE categories
-        SET name = ${nextName}, slug = ${nextSlug}, visible = ${nextVisible}, icon_key = ${nextIcon}, cover_image = ${nextCover}
+        SET name = ${nextName}, name_te = ${nextNameTe}, slug = ${nextSlug}, visible = ${nextVisible}, icon_key = ${nextIcon}, cover_image = ${nextCover}, code_prefix = ${nextPrefix}
         WHERE id = ${id}
         RETURNING *
       `;
@@ -140,9 +179,27 @@ export async function PATCH(request) {
     const current = currentRows[0];
 
     const nextName = String(form.get('name') ?? current.name).trim();
+    const nextNameTe = String(form.get('name_te') ?? current.name_te ?? '').trim();
     const nextSlug = nextName === current.name ? current.slug : toSlug(nextName);
     const nextVisible = form.get('visible') === null ? current.visible : form.get('visible') === 'true';
     const nextIcon = String(form.get('icon_key') ?? current.icon_key ?? 'maggam');
+    const rawPrefix = form.get('code_prefix');
+    const nextPrefix =
+      rawPrefix && String(rawPrefix).trim()
+        ? sanitizeCodePrefix(String(rawPrefix), nextName)
+        : current.code_prefix;
+
+    if (nextPrefix && nextPrefix !== current.code_prefix) {
+      const conflict = await sql`
+        SELECT name FROM categories WHERE upper(code_prefix) = upper(${nextPrefix}) AND id <> ${id} LIMIT 1
+      `;
+      if (conflict.length) {
+        return Response.json(
+          { error: `Prefix "${nextPrefix}" is already used by "${conflict[0].name}".` },
+          { status: 409 }
+        );
+      }
+    }
 
     let nextCover = current.cover_image;
     const file = form.get('cover_image');
@@ -160,7 +217,7 @@ export async function PATCH(request) {
 
     const updated = await sql`
       UPDATE categories
-      SET name = ${nextName}, slug = ${nextSlug}, visible = ${nextVisible}, icon_key = ${nextIcon}, cover_image = ${nextCover}
+      SET name = ${nextName}, name_te = ${nextNameTe}, slug = ${nextSlug}, visible = ${nextVisible}, icon_key = ${nextIcon}, cover_image = ${nextCover}, code_prefix = ${nextPrefix}
       WHERE id = ${id}
       RETURNING *
     `;

@@ -52,7 +52,9 @@ export function AdminDashboardClient() {
   // Upload Designs state (multi-image for a single design)
   const [selectedCategory, setSelectedCategory] = useState('');
   const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadTitleTe, setUploadTitleTe] = useState('');
   const [uploadDesc, setUploadDesc] = useState('');
+  const [uploadDescTe, setUploadDescTe] = useState('');
   const [uploadPrice, setUploadPrice] = useState('');
   const [uploadFeatured, setUploadFeatured] = useState(false);
   const [uploadPublished, setUploadPublished] = useState(true);
@@ -69,6 +71,8 @@ export function AdminDashboardClient() {
   // Quick Add Category inside Upload tab
   const [showQuickCat, setShowQuickCat] = useState(false);
   const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatNameTe, setQuickCatNameTe] = useState('');
+  const [quickCatPrefix, setQuickCatPrefix] = useState('');
   const [quickCatFile, setQuickCatFile] = useState(null);
 
   // Manage Designs state
@@ -85,6 +89,8 @@ export function AdminDashboardClient() {
 
   // Manage Categories state
   const [newCatName, setNewCatName] = useState('');
+  const [newCatNameTe, setNewCatNameTe] = useState('');
+  const [newCatPrefix, setNewCatPrefix] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('maggam');
   const [newCatFile, setNewCatFile] = useState(null);
   const [editingCat, setEditingCat] = useState(null);
@@ -344,8 +350,10 @@ export function AdminDashboardClient() {
 
       const fd = new FormData();
       fd.append('title', uploadTitle.trim());
+      fd.append('title_te', uploadTitleTe.trim());
       fd.append('category', selectedCategory);
       fd.append('description', uploadDesc.trim());
+      fd.append('description_te', uploadDescTe.trim());
       fd.append('price', uploadPrice.trim());
       fd.append('featured', uploadFeatured ? 'true' : 'false');
       fd.append('published', uploadPublished ? 'true' : 'false');
@@ -410,7 +418,9 @@ export function AdminDashboardClient() {
       setQueuedFiles([]);
       setCoverQueueId('');
       setUploadTitle('');
+      setUploadTitleTe('');
       setUploadDesc('');
+      setUploadDescTe('');
       setUploadPrice('');
       setUploadFeatured(false);
       setUploadProgress('');
@@ -433,6 +443,8 @@ export function AdminDashboardClient() {
     if (!quickCatName.trim()) return;
     const fd = new FormData();
     fd.append('name', quickCatName.trim());
+    fd.append('name_te', quickCatNameTe.trim());
+    fd.append('code_prefix', quickCatPrefix.trim().toUpperCase());
     fd.append('icon_key', 'maggam');
     fd.append('visible', 'true');
     if (quickCatFile) {
@@ -443,9 +455,11 @@ export function AdminDashboardClient() {
     if (res?.category) {
       setSelectedCategory(res.category.name);
       setQuickCatName('');
+      setQuickCatNameTe('');
+      setQuickCatPrefix('');
       setQuickCatFile(null);
       setShowQuickCat(false);
-      showToast('success', `Category "${res.category.name}" created and selected.`);
+      showToast('success', `Category "${res.category.name}" (SB-${res.category.code_prefix}...) created and selected.`);
       await loadData();
     }
   }
@@ -460,8 +474,10 @@ export function AdminDashboardClient() {
     const res = await apiCall('/api/admin', 'PATCH', {
       id: editingDesign.id,
       title: editingDesign.title,
+      title_te: editingDesign.title_te || '',
       category: editingDesign.category,
       description: editingDesign.description || '',
+      description_te: editingDesign.description_te || '',
       price: editingDesign.price || '',
       featured: Boolean(editingDesign.featured),
       published: Boolean(editingDesign.published),
@@ -625,6 +641,8 @@ export function AdminDashboardClient() {
     if (!newCatName.trim()) return;
     const fd = new FormData();
     fd.append('name', newCatName.trim());
+    fd.append('name_te', newCatNameTe.trim());
+    fd.append('code_prefix', newCatPrefix.trim().toUpperCase());
     fd.append('icon_key', newCatIcon);
     fd.append('visible', 'true');
     if (newCatFile) {
@@ -634,8 +652,10 @@ export function AdminDashboardClient() {
     const res = await apiCall('/api/admin/categories', 'POST', fd);
     if (res) {
       setNewCatName('');
+      setNewCatNameTe('');
+      setNewCatPrefix('');
       setNewCatFile(null);
-      showToast('success', `Category "${res.category.name}" added.`);
+      showToast('success', `Category "${res.category.name}" (Prefix: ${res.category.code_prefix}) added.`);
       await loadData();
     }
   }
@@ -646,6 +666,8 @@ export function AdminDashboardClient() {
     const fd = new FormData();
     fd.append('id', editingCat.id);
     fd.append('name', editingCat.name);
+    fd.append('name_te', editingCat.name_te || '');
+    fd.append('code_prefix', (editingCat.code_prefix || '').toUpperCase());
     fd.append('icon_key', editingCat.icon_key || 'maggam');
     fd.append('visible', editingCat.visible ? 'true' : 'false');
     if (editCatFile) {
@@ -1011,8 +1033,21 @@ export function AdminDashboardClient() {
                             onChange={(e) => setQuickCatName(e.target.value)}
                           />
                           <input
+                            type="text"
+                            placeholder="Telugu name (optional)"
+                            value={quickCatNameTe}
+                            onChange={(e) => setQuickCatNameTe(e.target.value)}
+                          />
+                          <input
+                            type="text"
+                            maxLength={4}
+                            placeholder="Code prefix (e.g., L)"
+                            value={quickCatPrefix}
+                            onChange={(e) => setQuickCatPrefix(e.target.value.toUpperCase())}
+                          />
+                          <input
                             type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif"
+                            accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
                             onChange={(e) => setQuickCatFile(e.target.files?.[0] || null)}
                           />
                           <button
@@ -1032,7 +1067,7 @@ export function AdminDashboardClient() {
                     <h2>2. Design Details &amp; Multi-Image Upload</h2>
                     <div className="sb-form-grid">
                       <div className="sb-field">
-                        <label>Design Name</label>
+                        <label>Design Name (English)</label>
                         <input
                           type="text"
                           required
@@ -1042,6 +1077,18 @@ export function AdminDashboardClient() {
                         />
                       </div>
                       <div className="sb-field">
+                        <label>Design Name (Telugu - Optional)</label>
+                        <input
+                          type="text"
+                          value={uploadTitleTe}
+                          onChange={(e) => setUploadTitleTe(e.target.value)}
+                          placeholder="ఉదా: బ్రైడల్ నెమలి మగ్గం బ్లౌజ్"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="sb-form-grid">
+                      <div className="sb-field">
                         <label>Optional Price (INR)</label>
                         <input
                           type="text"
@@ -1050,15 +1097,24 @@ export function AdminDashboardClient() {
                           placeholder="e.g., 4500"
                         />
                       </div>
+                      <div className="sb-field">
+                        <label>Description (English)</label>
+                        <textarea
+                          rows={2}
+                          value={uploadDesc}
+                          onChange={(e) => setUploadDesc(e.target.value)}
+                          placeholder="Describe silk fabric, embroidery threads, beadwork..."
+                        />
+                      </div>
                     </div>
 
                     <div className="sb-field">
-                      <label>Description</label>
+                      <label>Description (Telugu - Optional)</label>
                       <textarea
-                        rows={3}
-                        value={uploadDesc}
-                        onChange={(e) => setUploadDesc(e.target.value)}
-                        placeholder="Describe silk fabric, embroidery threads, beadwork, sleeve pattern..."
+                        rows={2}
+                        value={uploadDescTe}
+                        onChange={(e) => setUploadDescTe(e.target.value)}
+                        placeholder="సిల్క్ క్లాత్, మగ్గం పూసలు, హ్యాండ్ వర్క్ వివరాలు..."
                       />
                     </div>
 
@@ -1355,13 +1411,32 @@ export function AdminDashboardClient() {
                     <h2>Add New Category</h2>
                     <div className="sb-form-grid">
                       <div className="sb-field">
-                        <label>Category Name</label>
+                        <label>Category Name (English)</label>
                         <input
                           type="text"
                           required
                           value={newCatName}
                           onChange={(e) => setNewCatName(e.target.value)}
                           placeholder="e.g., Bridal Lehengas"
+                        />
+                      </div>
+                      <div className="sb-field">
+                        <label>Category Name (Telugu - Optional)</label>
+                        <input
+                          type="text"
+                          value={newCatNameTe}
+                          onChange={(e) => setNewCatNameTe(e.target.value)}
+                          placeholder="ఉదా: బ్రైడల్ లెహంగాలు"
+                        />
+                      </div>
+                      <div className="sb-field">
+                        <label>Unique Code Prefix (e.g., L, BR)</label>
+                        <input
+                          type="text"
+                          maxLength={4}
+                          value={newCatPrefix}
+                          onChange={(e) => setNewCatPrefix(e.target.value.toUpperCase())}
+                          placeholder="Auto-generated if blank (SB-L001)"
                         />
                       </div>
                       <div className="sb-field">
@@ -1394,9 +1469,12 @@ export function AdminDashboardClient() {
                         <div key={cat.id} className="sb-cat-manage-row">
                           <img src={cat.cover_image || '/images/cat-maggam.jpg'} alt={cat.name} />
                           <div className="sb-cat-manage-info">
-                            <h3>{cat.name}</h3>
+                            <h3>
+                              {cat.name} {cat.name_te ? `(${cat.name_te})` : ''}
+                            </h3>
                             <p>
-                              /category/{cat.slug} · <strong>{cat.design_count ?? 0}</strong> design(s) ·{' '}
+                              /category/{cat.slug} · Prefix: <strong>SB-{cat.code_prefix || '?'}###</strong> ·{' '}
+                              <strong>{cat.design_count ?? 0}</strong> design(s) ·{' '}
                               <span className={`sb-status-pill ${cat.visible ? 'is-live' : 'is-hidden'}`}>
                                 {cat.visible ? 'Visible' : 'Hidden'}
                               </span>
@@ -1649,10 +1727,26 @@ export function AdminDashboardClient() {
                         />
                       </div>
                       <div className="sb-field">
-                        <label>Location</label>
+                        <label>Location (English)</label>
                         <input
                           value={settings.location || ''}
                           onChange={(e) => setSettings({ ...settings, location: e.target.value })}
+                        />
+                      </div>
+                      <div className="sb-field">
+                        <label>Location (Telugu)</label>
+                        <input
+                          value={settings.location_te || ''}
+                          onChange={(e) => setSettings({ ...settings, location_te: e.target.value })}
+                        />
+                      </div>
+                      <div className="sb-field">
+                        <label>Google Maps Shop URL (Get Directions — Homepage Footer Only)</label>
+                        <input
+                          type="url"
+                          value={settings.google_maps_url || ''}
+                          onChange={(e) => setSettings({ ...settings, google_maps_url: e.target.value })}
+                          placeholder="https://maps.google.com/?q=... (leave blank until exact shop link is ready)"
                         />
                       </div>
                       <div className="sb-field">
@@ -1747,11 +1841,20 @@ export function AdminDashboardClient() {
                     </div>
 
                     <div className="sb-field">
-                      <label>About Us Text</label>
+                      <label>About Us Text (English)</label>
                       <textarea
                         rows={3}
                         value={settings.about_text || ''}
                         onChange={(e) => setSettings({ ...settings, about_text: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="sb-field">
+                      <label>About Us Text (Telugu - Optional)</label>
+                      <textarea
+                        rows={3}
+                        value={settings.about_text_te || ''}
+                        onChange={(e) => setSettings({ ...settings, about_text_te: e.target.value })}
                       />
                     </div>
 
@@ -1790,13 +1893,23 @@ export function AdminDashboardClient() {
 
             <div className="sb-form-grid">
               <div className="sb-field">
-                <label>Design Name</label>
+                <label>Design Name (English)</label>
                 <input
                   required
                   value={editingDesign.title || ''}
                   onChange={(e) => setEditingDesign({ ...editingDesign, title: e.target.value })}
                 />
               </div>
+              <div className="sb-field">
+                <label>Design Name (Telugu - Optional)</label>
+                <input
+                  value={editingDesign.title_te || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, title_te: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="sb-form-grid">
               <div className="sb-field">
                 <label>Category</label>
                 <select
@@ -1810,9 +1923,6 @@ export function AdminDashboardClient() {
                   ))}
                 </select>
               </div>
-            </div>
-
-            <div className="sb-form-grid">
               <div className="sb-field">
                 <label>Price (INR)</label>
                 <input
@@ -1820,33 +1930,44 @@ export function AdminDashboardClient() {
                   onChange={(e) => setEditingDesign({ ...editingDesign, price: e.target.value })}
                 />
               </div>
-              <div className="sb-toggle-row" style={{ alignItems: 'center' }}>
-                <label className="sb-checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingDesign.featured)}
-                    onChange={(e) => setEditingDesign({ ...editingDesign, featured: e.target.checked })}
-                  />
-                  Featured
-                </label>
-                <label className="sb-checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingDesign.published)}
-                    onChange={(e) => setEditingDesign({ ...editingDesign, published: e.target.checked })}
-                  />
-                  Published
-                </label>
-              </div>
             </div>
 
-            <div className="sb-field">
-              <label>Description</label>
-              <textarea
-                rows={2}
-                value={editingDesign.description || ''}
-                onChange={(e) => setEditingDesign({ ...editingDesign, description: e.target.value })}
-              />
+            <div className="sb-toggle-row" style={{ alignItems: 'center' }}>
+              <label className="sb-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editingDesign.featured)}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, featured: e.target.checked })}
+                />
+                Featured
+              </label>
+              <label className="sb-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editingDesign.published)}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, published: e.target.checked })}
+                />
+                Published
+              </label>
+            </div>
+
+            <div className="sb-form-grid">
+              <div className="sb-field">
+                <label>Description (English)</label>
+                <textarea
+                  rows={2}
+                  value={editingDesign.description || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, description: e.target.value })}
+                />
+              </div>
+              <div className="sb-field">
+                <label>Description (Telugu - Optional)</label>
+                <textarea
+                  rows={2}
+                  value={editingDesign.description_te || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, description_te: e.target.value })}
+                />
+              </div>
             </div>
 
             <hr className="sb-admin-hr" />
@@ -2025,11 +2146,26 @@ export function AdminDashboardClient() {
           <form className="sb-modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSaveCategoryEdit}>
             <h2>Edit Category</h2>
             <div className="sb-field">
-              <label>Category Name</label>
+              <label>Category Name (English)</label>
               <input
                 required
                 value={editingCat.name || ''}
                 onChange={(e) => setEditingCat({ ...editingCat, name: e.target.value })}
+              />
+            </div>
+            <div className="sb-field">
+              <label>Category Name (Telugu - Optional)</label>
+              <input
+                value={editingCat.name_te || ''}
+                onChange={(e) => setEditingCat({ ...editingCat, name_te: e.target.value })}
+              />
+            </div>
+            <div className="sb-field">
+              <label>Code Prefix (e.g., M, C, D, B)</label>
+              <input
+                maxLength={4}
+                value={editingCat.code_prefix || ''}
+                onChange={(e) => setEditingCat({ ...editingCat, code_prefix: e.target.value.toUpperCase() })}
               />
             </div>
             <div className="sb-field">
