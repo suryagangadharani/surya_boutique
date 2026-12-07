@@ -47,18 +47,24 @@ export function AdminDashboardClient() {
     totalCategories: 0,
   });
   const [storageConfigured, setStorageConfigured] = useState(true);
+  const [maxImagesPerDesign, setMaxImagesPerDesign] = useState(15);
 
-  // Upload Designs state
+  // Upload Designs state (multi-image for a single design)
   const [selectedCategory, setSelectedCategory] = useState('');
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadDesc, setUploadDesc] = useState('');
   const [uploadPrice, setUploadPrice] = useState('');
   const [uploadFeatured, setUploadFeatured] = useState(false);
   const [uploadPublished, setUploadPublished] = useState(true);
-  const [queuedFiles, setQueuedFiles] = useState([]); // { id, rawFile, previewUrl, title }
+  const [queuedFiles, setQueuedFiles] = useState([]); // { id, rawFile, previewUrl, signature, status, progressText }
+  const [coverQueueId, setCoverQueueId] = useState('');
+  const [dragQueueIdx, setDragQueueIdx] = useState(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
   const fileInputRef = useRef(null);
+  const addMoreInputRef = useRef(null);
+  const replaceQueueInputRef = useRef(null);
+  const replaceQueueIdRef = useRef(null);
 
   // Quick Add Category inside Upload tab
   const [showQuickCat, setShowQuickCat] = useState(false);
@@ -69,7 +75,12 @@ export function AdminDashboardClient() {
   const [designFilterCat, setDesignFilterCat] = useState('ALL');
   const [designSearch, setDesignSearch] = useState('');
   const [editingDesign, setEditingDesign] = useState(null);
-  const [editReplacementFile, setEditReplacementFile] = useState(null);
+  const [editBusyImageId, setEditBusyImageId] = useState('');
+  const [editDragIdx, setEditDragIdx] = useState(null);
+  const [editAddProgress, setEditAddProgress] = useState('');
+  const editAddInputRef = useRef(null);
+  const editReplaceInputRef = useRef(null);
+  const editReplaceTargetIdRef = useRef(null);
   const [confirmDeleteDesign, setConfirmDeleteDesign] = useState(null);
 
   // Manage Categories state
@@ -121,6 +132,7 @@ export function AdminDashboardClient() {
       setSettings(data.settings || { ...DEFAULT_SETTINGS });
       if (data.stats) setStats(data.stats);
       setStorageConfigured(data.storageConfigured !== false);
+      if (data.maxImagesPerDesign) setMaxImagesPerDesign(data.maxImagesPerDesign);
       setSelectedCategory((prev) => {
         if (prev && (data.categories || []).some((c) => c.name === prev)) return prev;
         return data.categories?.[0]?.name || 'Maggam Designs';
@@ -168,27 +180,138 @@ export function AdminDashboardClient() {
     }
   }
 
+  function getFileSignature(file) {
+    return `${file.name}::${file.size}::${file.lastModified}`;
+  }
+
+  function validateClientImage(file) {
+    const allowedExt = /\.(jpe?g|png|webp|avif|heic|heif)$/i;
+    const allowedMime = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'image/avif',
+      'image/heic',
+      'image/heif',
+    ];
+    if (!allowedMime.includes(String(file.type || '').toLowerCase()) && !allowedExt.test(file.name || '')) {
+      return `Unsupported format for "${file.name}". Please use JPG, JPEG, PNG, or WebP.`;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return `"${file.name}" exceeds 10 MB limit.`;
+    }
+    return '';
+  }
+
   function addFilesToQueue(fileList) {
     const incoming = Array.from(fileList || []).filter((f) => f && f.size > 0);
     if (!incoming.length) return;
-    const mapped = incoming.map((file, idx) => {
-      const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-      return {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${idx}`,
+
+    const existingSigs = new Set(queuedFiles.map((q) => q.signature));
+    const skippedDuplicates = [];
+    const invalidErrors = [];
+    const accepted = [];
+
+    for (const file of incoming) {
+      const err = validateClientImage(file);
+      if (err) {
+        invalidErrors.push(err);
+        continue;
+      }
+      const sig = getFileSignature(file);
+      if (existingSigs.has(sig)) {
+        skippedDuplicates.push(file.name);
+        continue;
+      }
+      existingSigs.add(sig);
+      accepted.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${accepted.length}`,
         rawFile: file,
         previewUrl: URL.createObjectURL(file),
-        title: cleanName || '',
-      };
+        signature: sig,
+        status: 'ready',
+        progressText: 'Ready',
+      });
+    }
+
+    setQueuedFiles((prev) => {
+      const combined = [...prev, ...accepted];
+      if (combined.length > maxImagesPerDesign) {
+        const overflow = combined.slice(maxImagesPerDesign);
+        overflow.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+        showToast('error', `Maximum ${maxImagesPerDesign} photographs allowed per design.`);
+        const trimmed = combined.slice(0, maxImagesPerDesign);
+        if (!coverQueueId && trimmed[0]) setCoverQueueId(trimmed[0].id);
+        return trimmed;
+      }
+      if ((!coverQueueId || !combined.some((x) => x.id === coverQueueId)) && combined[0]) {
+        setCoverQueueId(combined[0].id);
+      }
+      return combined;
     });
-    setQueuedFiles((prev) => [...prev, ...mapped]);
+
+    if (invalidErrors.length) {
+      showToast('error', invalidErrors[0]);
+    } else if (skippedDuplicates.length) {
+      showToast('error', `Skipped duplicate photograph(s): ${skippedDuplicates.join(', ')}`);
+    }
   }
 
   function removeQueuedFile(id) {
     setQueuedFiles((prev) => {
       const item = prev.find((x) => x.id === id);
       if (item) URL.revokeObjectURL(item.previewUrl);
-      return prev.filter((x) => x.id !== id);
+      const next = prev.filter((x) => x.id !== id);
+      if (coverQueueId === id) {
+        setCoverQueueId(next[0]?.id || '');
+      }
+      return next;
     });
+  }
+
+  function moveQueuedFile(fromIdx, toIdx) {
+    if (toIdx < 0 || toIdx >= queuedFiles.length || fromIdx === toIdx) return;
+    setQueuedFiles((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    });
+  }
+
+  function replaceQueuedFile(id, newFile) {
+    if (!newFile) return;
+    const err = validateClientImage(newFile);
+    if (err) {
+      showToast('error', err);
+      return;
+    }
+    const sig = getFileSignature(newFile);
+    if (queuedFiles.some((q) => q.id !== id && q.signature === sig)) {
+      showToast('error', `"${newFile.name}" is already in this design.`);
+      return;
+    }
+    setQueuedFiles((prev) =>
+      prev.map((q) => {
+        if (q.id !== id) return q;
+        URL.revokeObjectURL(q.previewUrl);
+        return {
+          ...q,
+          rawFile: newFile,
+          previewUrl: URL.createObjectURL(newFile),
+          signature: sig,
+          status: 'ready',
+          progressText: 'Ready',
+        };
+      })
+    );
+  }
+
+  function updateQueueStatus(id, status, progressText) {
+    setQueuedFiles((prev) =>
+      prev.map((q) => (q.id === id ? { ...q, status, progressText } : q))
+    );
   }
 
   async function handleUploadSubmit(e) {
@@ -197,59 +320,109 @@ export function AdminDashboardClient() {
       showToast('error', 'Please select a category card first.');
       return;
     }
+    if (!uploadTitle.trim()) {
+      showToast('error', 'Please enter a design name.');
+      return;
+    }
     if (!queuedFiles.length) {
-      showToast('error', 'Please select or drop at least one image to upload.');
+      showToast('error', 'Please add at least one photograph before saving or publishing.');
       return;
     }
 
     setBusy(true);
     setNotice({ type: '', text: '' });
-    let uploaded = 0;
+    let createdDesign = null;
+    const uploadedImageIdsByQueueId = new Map();
 
     try {
-      for (let i = 0; i < queuedFiles.length; i += 1) {
+      const total = queuedFiles.length;
+      const first = queuedFiles[0];
+
+      updateQueueStatus(first.id, 'uploading', 'Processing 1/' + total + '...');
+      setUploadProgress(`Preparing & uploading photograph 1 of ${total} (${first.rawFile.name})...`);
+      const firstProcessed = await prepareUploadImage(first.rawFile);
+
+      const fd = new FormData();
+      fd.append('title', uploadTitle.trim());
+      fd.append('category', selectedCategory);
+      fd.append('description', uploadDesc.trim());
+      fd.append('price', uploadPrice.trim());
+      fd.append('featured', uploadFeatured ? 'true' : 'false');
+      fd.append('published', uploadPublished ? 'true' : 'false');
+      fd.append('image', firstProcessed);
+
+      const firstRes = await fetch('/api/admin', { method: 'POST', body: fd });
+      const firstData = await firstRes.json();
+      if (!firstRes.ok) throw new Error(firstData.error || `Failed uploading ${first.rawFile.name}`);
+
+      createdDesign = firstData.design;
+      if (createdDesign?.images?.[0]?.id) {
+        uploadedImageIdsByQueueId.set(first.id, createdDesign.images[0].id);
+      }
+      updateQueueStatus(first.id, 'done', 'Uploaded ✓');
+
+      // Upload remaining photographs individually with per-image progress
+      for (let i = 1; i < queuedFiles.length; i += 1) {
         const item = queuedFiles[i];
-        setUploadProgress(`Preparing image ${i + 1} of ${queuedFiles.length} (${item.rawFile.name})...`);
-        const processedFile = await prepareUploadImage(item.rawFile);
+        updateQueueStatus(item.id, 'uploading', `Processing ${i + 1}/${total}...`);
+        setUploadProgress(`Preparing & uploading photograph ${i + 1} of ${total} (${item.rawFile.name})...`);
 
-        const baseTitle = uploadTitle.trim();
-        const itemTitle = baseTitle
-          ? queuedFiles.length > 1
-            ? `${baseTitle} ${i + 1}`
-            : baseTitle
-          : item.title || `${selectedCategory} ${i + 1}`;
+        const processed = await prepareUploadImage(item.rawFile);
+        updateQueueStatus(item.id, 'uploading', `Uploading ${i + 1}/${total}...`);
 
-        setUploadProgress(`Uploading ${i + 1} of ${queuedFiles.length} to cloud storage...`);
-        const fd = new FormData();
-        fd.append('title', itemTitle);
-        fd.append('category', selectedCategory);
-        fd.append('description', uploadDesc.trim());
-        fd.append('price', uploadPrice.trim());
-        fd.append('featured', uploadFeatured ? 'true' : 'false');
-        fd.append('published', uploadPublished ? 'true' : 'false');
-        fd.append('image', processedFile);
+        const imgFd = new FormData();
+        imgFd.append('designId', createdDesign.id);
+        imgFd.append('image', processed);
+        if (item.id === coverQueueId) {
+          imgFd.append('makeCover', 'true');
+        }
 
-        const res = await fetch('/api/admin', { method: 'POST', body: fd });
+        const res = await fetch('/api/admin/design-images', { method: 'POST', body: imgFd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Failed uploading ${item.rawFile.name}`);
-        uploaded += 1;
+
+        const addedId = data.addedImages?.[0]?.imgId;
+        if (addedId) {
+          uploadedImageIdsByQueueId.set(item.id, addedId);
+        }
+        updateQueueStatus(item.id, 'done', 'Uploaded ✓');
+      }
+
+      // Sync exact display order if multiple images
+      if (createdDesign && queuedFiles.length > 1) {
+        const orderedIds = queuedFiles
+          .map((q) => uploadedImageIdsByQueueId.get(q.id))
+          .filter(Boolean);
+        if (orderedIds.length === queuedFiles.length) {
+          await fetch('/api/admin/design-images', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'reorder',
+              designId: createdDesign.id,
+              orderedIds,
+            }),
+          });
+        }
       }
 
       queuedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
       setQueuedFiles([]);
+      setCoverQueueId('');
       setUploadTitle('');
       setUploadDesc('');
       setUploadPrice('');
       setUploadFeatured(false);
       setUploadProgress('');
-      showToast('success', `Successfully uploaded ${uploaded} design(s) to "${selectedCategory}".`);
+      showToast(
+        'success',
+        `Design "${createdDesign.title}" (${createdDesign.design_code}) saved with ${total} photograph(s) in "${selectedCategory}".`
+      );
       await loadData();
     } catch (err) {
-      showToast(
-        'error',
-        `${err.message || 'Upload failed'}${uploaded > 0 ? ` (${uploaded} uploaded before error)` : ''}`
-      );
+      showToast('error', err.message || 'Upload failed');
       setUploadProgress('');
+      if (createdDesign) await loadData();
     } finally {
       setBusy(false);
     }
@@ -280,32 +453,151 @@ export function AdminDashboardClient() {
   async function handleSaveDesignEdit(e) {
     e.preventDefault();
     if (!editingDesign) return;
+    if (editingDesign.published && (!editingDesign.images || editingDesign.images.length === 0)) {
+      showToast('error', 'At least one photograph is required before publishing.');
+      return;
+    }
+    const res = await apiCall('/api/admin', 'PATCH', {
+      id: editingDesign.id,
+      title: editingDesign.title,
+      category: editingDesign.category,
+      description: editingDesign.description || '',
+      price: editingDesign.price || '',
+      featured: Boolean(editingDesign.featured),
+      published: Boolean(editingDesign.published),
+    });
+    if (res) {
+      setEditingDesign(null);
+      showToast('success', 'Design details updated.');
+      await loadData();
+    }
+  }
 
-    if (editReplacementFile) {
-      const processed = await prepareUploadImage(editReplacementFile);
+  function syncEditedDesignInState(updatedDesign) {
+    if (!updatedDesign) return;
+    setEditingDesign(updatedDesign);
+    setDesigns((prev) => prev.map((d) => (d.id === updatedDesign.id ? updatedDesign : d)));
+  }
+
+  async function handleEditSetCover(imageId) {
+    if (!editingDesign) return;
+    setEditBusyImageId(imageId);
+    const res = await apiCall('/api/admin/design-images', 'PATCH', {
+      action: 'set_cover',
+      designId: editingDesign.id,
+      imageId,
+    });
+    setEditBusyImageId('');
+    if (res?.design) {
+      syncEditedDesignInState(res.design);
+      showToast('success', 'Cover photograph updated.');
+    }
+  }
+
+  async function handleEditReorder(fromIdx, toIdx) {
+    if (!editingDesign?.images?.length) return;
+    const imgs = [...editingDesign.images];
+    if (toIdx < 0 || toIdx >= imgs.length || fromIdx === toIdx) return;
+    const [moved] = imgs.splice(fromIdx, 1);
+    imgs.splice(toIdx, 0, moved);
+    setEditingDesign({ ...editingDesign, images: imgs });
+
+    const res = await apiCall('/api/admin/design-images', 'PATCH', {
+      action: 'reorder',
+      designId: editingDesign.id,
+      orderedIds: imgs.map((i) => i.id),
+    });
+    if (res?.design) {
+      syncEditedDesignInState(res.design);
+    }
+  }
+
+  async function handleEditReplacePhoto(imageId, file) {
+    if (!editingDesign || !file) return;
+    const err = validateClientImage(file);
+    if (err) {
+      showToast('error', err);
+      return;
+    }
+    setEditBusyImageId(imageId);
+    try {
+      const processed = await prepareUploadImage(file);
       const fd = new FormData();
-      fd.append('id', editingDesign.id);
-      fd.append('title', editingDesign.title);
-      fd.append('category', editingDesign.category);
-      fd.append('description', editingDesign.description || '');
-      fd.append('price', editingDesign.price || '');
-      fd.append('featured', editingDesign.featured ? 'true' : 'false');
-      fd.append('published', editingDesign.published ? 'true' : 'false');
+      fd.append('designId', editingDesign.id);
+      fd.append('imageId', imageId);
       fd.append('image', processed);
-      const res = await apiCall('/api/admin', 'PATCH', fd);
-      if (res) {
-        setEditingDesign(null);
-        setEditReplacementFile(null);
-        showToast('success', 'Design updated with new photograph.');
-        await loadData();
+      const res = await apiCall('/api/admin/design-images', 'PATCH', fd);
+      if (res?.design) {
+        syncEditedDesignInState(res.design);
+        showToast('success', 'Photograph replaced.');
       }
-    } else {
-      const res = await apiCall('/api/admin', 'PATCH', editingDesign);
-      if (res) {
-        setEditingDesign(null);
-        showToast('success', 'Design details updated.');
-        await loadData();
+    } finally {
+      setEditBusyImageId('');
+    }
+  }
+
+  async function handleEditRemovePhoto(imageId) {
+    if (!editingDesign) return;
+    if ((editingDesign.images?.length || 0) <= 1) {
+      showToast('error', 'A design must keep at least one photograph.');
+      return;
+    }
+    setEditBusyImageId(imageId);
+    const res = await apiCall('/api/admin/design-images', 'DELETE', {
+      designId: editingDesign.id,
+      imageId,
+    });
+    setEditBusyImageId('');
+    if (res?.design) {
+      syncEditedDesignInState(res.design);
+      showToast('success', 'Photograph removed.');
+    }
+  }
+
+  async function handleEditAddPhotos(fileList) {
+    if (!editingDesign) return;
+    const incoming = Array.from(fileList || []).filter((f) => f && f.size > 0);
+    if (!incoming.length) return;
+
+    const currentCount = editingDesign.images?.length || 0;
+    if (currentCount + incoming.length > maxImagesPerDesign) {
+      showToast(
+        'error',
+        `You can upload at most ${maxImagesPerDesign} photographs per design (${maxImagesPerDesign - currentCount} slot(s) left).`
+      );
+      return;
+    }
+
+    setBusy(true);
+    let latestDesign = editingDesign;
+    try {
+      for (let i = 0; i < incoming.length; i += 1) {
+        const file = incoming[i];
+        const err = validateClientImage(file);
+        if (err) {
+          showToast('error', err);
+          continue;
+        }
+        setEditAddProgress(`Processing & uploading ${i + 1} of ${incoming.length} (${file.name})...`);
+        const processed = await prepareUploadImage(file);
+        const fd = new FormData();
+        fd.append('designId', editingDesign.id);
+        fd.append('image', processed);
+        const res = await fetch('/api/admin/design-images', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Failed uploading ${file.name}`);
+        if (data.design) {
+          latestDesign = data.design;
+          syncEditedDesignInState(data.design);
+        }
       }
+      setEditAddProgress('');
+      showToast('success', `Added ${incoming.length} photograph(s) to "${latestDesign.title}".`);
+    } catch (err) {
+      setEditAddProgress('');
+      showToast('error', err.message || 'Failed adding photographs');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -737,12 +1029,13 @@ export function AdminDashboardClient() {
 
                     <hr className="sb-admin-hr" />
 
-                    <h2>2. Design Details &amp; Images</h2>
+                    <h2>2. Design Details &amp; Multi-Image Upload</h2>
                     <div className="sb-form-grid">
                       <div className="sb-field">
-                        <label>Design Name (or Base Name for Multiple)</label>
+                        <label>Design Name</label>
                         <input
                           type="text"
+                          required
                           value={uploadTitle}
                           onChange={(e) => setUploadTitle(e.target.value)}
                           placeholder="e.g., Bridal Peacock Zardosi Maggam Blouse"
@@ -793,46 +1086,144 @@ export function AdminDashboardClient() {
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif"
+                        accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
                         onChange={(e) => {
                           addFilesToQueue(e.target.files);
                           e.target.value = '';
                         }}
                         hidden
                       />
-                      <strong>Drop boutique photographs here or click to browse</strong>
+                      <strong>Drop multiple photographs for this design or tap to select</strong>
                       <span>
-                        Supports multiple JPG, PNG, WebP, GIF, AVIF, and iPhone HEIC/HEIF photos (auto-compressed preserving embroidery detail)
+                        Upload full blouse, back neck, front neck, sleeves &amp; close-ups (up to {maxImagesPerDesign} JPG, PNG, WebP photos · first photo is default cover)
                       </span>
                     </div>
 
-                    {/* Selected Images Preview Grid */}
+                    {/* Hidden inputs for adding more & replacing individual queued photo */}
+                    <input
+                      ref={addMoreInputRef}
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
+                      onChange={(e) => {
+                        addFilesToQueue(e.target.files);
+                        e.target.value = '';
+                      }}
+                      hidden
+                    />
+                    <input
+                      ref={replaceQueueInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
+                      onChange={(e) => {
+                        const targetId = replaceQueueIdRef.current;
+                        if (targetId && e.target.files?.[0]) {
+                          replaceQueuedFile(targetId, e.target.files[0]);
+                        }
+                        e.target.value = '';
+                      }}
+                      hidden
+                    />
+
+                    {/* Selected Photographs Preview & Cover/Reorder Controls */}
                     {queuedFiles.length > 0 && (
-                      <div className="sb-preview-grid">
-                        {queuedFiles.map((item, idx) => (
-                          <div key={item.id} className="sb-preview-item">
+                      <div className="sb-multi-queue-wrap">
+                        <div className="sb-multi-queue-head">
+                          <span>
+                            Selected Photographs: <strong>{queuedFiles.length} / {maxImagesPerDesign}</strong> (drag or use arrows to reorder)
+                          </span>
+                          {queuedFiles.length < maxImagesPerDesign && (
                             <button
                               type="button"
-                              className="sb-preview-remove"
-                              onClick={() => removeQueuedFile(item.id)}
-                              aria-label="Remove image"
+                              className="sb-outline-maroon-btn"
+                              disabled={busy}
+                              onClick={() => addMoreInputRef.current?.click()}
                             >
-                              ×
+                              + Add More Photos
                             </button>
-                            <img src={item.previewUrl} alt={item.title || `Preview ${idx + 1}`} />
-                            <input
-                              type="text"
-                              value={item.title}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setQueuedFiles((prev) =>
-                                  prev.map((q) => (q.id === item.id ? { ...q, title: val } : q))
-                                );
-                              }}
-                              placeholder={`Design ${idx + 1} title`}
-                            />
-                          </div>
-                        ))}
+                          )}
+                        </div>
+
+                        <div className="sb-preview-grid">
+                          {queuedFiles.map((item, idx) => {
+                            const isCover = coverQueueId ? coverQueueId === item.id : idx === 0;
+                            return (
+                              <div
+                                key={item.id}
+                                className={`sb-preview-item ${isCover ? 'is-cover' : ''}`}
+                                draggable={!busy}
+                                onDragStart={() => setDragQueueIdx(idx)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={() => {
+                                  if (dragQueueIdx !== null) {
+                                    moveQueuedFile(dragQueueIdx, idx);
+                                    setDragQueueIdx(null);
+                                  }
+                                }}
+                              >
+                                <div className="sb-preview-photo-box">
+                                  <img src={item.previewUrl} alt={`Selected design view ${idx + 1}`} />
+                                  {isCover && <span className="sb-cover-tag">Cover</span>}
+                                  <button
+                                    type="button"
+                                    className="sb-preview-remove"
+                                    disabled={busy}
+                                    onClick={() => removeQueuedFile(item.id)}
+                                    aria-label="Remove photograph"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+
+                                <div className={`sb-item-progress ${item.status === 'done' ? 'is-done' : ''}`}>
+                                  {item.progressText}
+                                </div>
+
+                                <div className="sb-preview-actions">
+                                  <button
+                                    type="button"
+                                    className="sb-mini-ctrl-btn"
+                                    disabled={busy || idx === 0}
+                                    onClick={() => moveQueuedFile(idx, idx - 1)}
+                                    title="Move left"
+                                  >
+                                    ←
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="sb-mini-ctrl-btn"
+                                    disabled={busy || idx === queuedFiles.length - 1}
+                                    onClick={() => moveQueuedFile(idx, idx + 1)}
+                                    title="Move right"
+                                  >
+                                    →
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="sb-mini-ctrl-btn"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      replaceQueueIdRef.current = item.id;
+                                      replaceQueueInputRef.current?.click();
+                                    }}
+                                  >
+                                    Replace
+                                  </button>
+                                  {!isCover && (
+                                    <button
+                                      type="button"
+                                      className="sb-mini-ctrl-btn is-gold"
+                                      disabled={busy}
+                                      onClick={() => setCoverQueueId(item.id)}
+                                    >
+                                      Set Cover
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 
@@ -863,7 +1254,7 @@ export function AdminDashboardClient() {
                       <button type="submit" className="sb-gold-submit" disabled={busy || !queuedFiles.length}>
                         {busy
                           ? 'Uploading...'
-                          : `Upload ${queuedFiles.length || ''} Design${queuedFiles.length === 1 ? '' : 's'} to ${selectedCategory}`}
+                          : `Save Design with ${queuedFiles.length || 0} Photo${queuedFiles.length === 1 ? '' : 's'} to ${selectedCategory}`}
                       </button>
                     </div>
                   </form>
@@ -908,7 +1299,9 @@ export function AdminDashboardClient() {
                               </div>
                             </div>
                             <div className="sb-admin-design-body">
-                              <small>{formatDesignCode(d)} · {d.category}</small>
+                              <small>
+                                {formatDesignCode(d)} · {d.category} · {d.image_count || d.images?.length || 1} photo(s)
+                              </small>
                               <h3>{d.title}</h3>
                               {d.price && <p className="sb-price-tag">₹{d.price}</p>}
                               <div className="sb-admin-card-actions">
@@ -917,7 +1310,7 @@ export function AdminDashboardClient() {
                                   className="sb-outline-maroon-btn"
                                   onClick={() => {
                                     setEditingDesign({ ...d });
-                                    setEditReplacementFile(null);
+                                    setEditAddProgress('');
                                   }}
                                 >
                                   Edit
@@ -1373,76 +1766,221 @@ export function AdminDashboardClient() {
         </div>
       </div>
 
-      {/* Modal: Edit Design */}
+      {/* Modal: Edit Design & Multi-Image Manager */}
       {editingDesign && (
         <div className="sb-modal-backdrop" onClick={() => setEditingDesign(null)}>
-          <form className="sb-modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSaveDesignEdit}>
-            <h2>Edit Design</h2>
-            <div className="sb-field">
-              <label>Design Name</label>
-              <input
-                required
-                value={editingDesign.title || ''}
-                onChange={(e) => setEditingDesign({ ...editingDesign, title: e.target.value })}
-              />
-            </div>
-            <div className="sb-field">
-              <label>Category</label>
-              <select
-                value={editingDesign.category || ''}
-                onChange={(e) => setEditingDesign({ ...editingDesign, category: e.target.value })}
+          <form
+            className="sb-modal-card sb-modal-card-wide"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveDesignEdit}
+          >
+            <div className="sb-admin-panel-head">
+              <div>
+                <h2>Edit Design</h2>
+                <small className="sb-admin-muted">{formatDesignCode(editingDesign)}</small>
+              </div>
+              <button
+                type="button"
+                className="sb-outline-maroon-btn"
+                onClick={() => setEditingDesign(null)}
               >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                Close
+              </button>
             </div>
-            <div className="sb-field">
-              <label>Price (INR)</label>
-              <input
-                value={editingDesign.price || ''}
-                onChange={(e) => setEditingDesign({ ...editingDesign, price: e.target.value })}
-              />
+
+            <div className="sb-form-grid">
+              <div className="sb-field">
+                <label>Design Name</label>
+                <input
+                  required
+                  value={editingDesign.title || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, title: e.target.value })}
+                />
+              </div>
+              <div className="sb-field">
+                <label>Category</label>
+                <select
+                  value={editingDesign.category || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, category: e.target.value })}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
+            <div className="sb-form-grid">
+              <div className="sb-field">
+                <label>Price (INR)</label>
+                <input
+                  value={editingDesign.price || ''}
+                  onChange={(e) => setEditingDesign({ ...editingDesign, price: e.target.value })}
+                />
+              </div>
+              <div className="sb-toggle-row" style={{ alignItems: 'center' }}>
+                <label className="sb-checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingDesign.featured)}
+                    onChange={(e) => setEditingDesign({ ...editingDesign, featured: e.target.checked })}
+                  />
+                  Featured
+                </label>
+                <label className="sb-checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingDesign.published)}
+                    onChange={(e) => setEditingDesign({ ...editingDesign, published: e.target.checked })}
+                  />
+                  Published
+                </label>
+              </div>
+            </div>
+
             <div className="sb-field">
               <label>Description</label>
               <textarea
-                rows={3}
+                rows={2}
                 value={editingDesign.description || ''}
                 onChange={(e) => setEditingDesign({ ...editingDesign, description: e.target.value })}
               />
             </div>
-            <div className="sb-field">
-              <label>Replace Photograph (Optional)</label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif"
-                onChange={(e) => setEditReplacementFile(e.target.files?.[0] || null)}
-              />
+
+            <hr className="sb-admin-hr" />
+
+            {/* Multi-Image Manager for Existing Design */}
+            <div className="sb-multi-queue-head">
+              <span>
+                Design Photographs ({editingDesign.images?.length || 0} / {maxImagesPerDesign})
+              </span>
+              {(editingDesign.images?.length || 0) < maxImagesPerDesign && (
+                <button
+                  type="button"
+                  className="sb-outline-maroon-btn"
+                  disabled={busy}
+                  onClick={() => editAddInputRef.current?.click()}
+                >
+                  + Add Photographs
+                </button>
+              )}
             </div>
-            <div className="sb-toggle-row">
-              <label className="sb-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingDesign.featured)}
-                  onChange={(e) => setEditingDesign({ ...editingDesign, featured: e.target.checked })}
-                />
-                Featured
-              </label>
-              <label className="sb-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingDesign.published)}
-                  onChange={(e) => setEditingDesign({ ...editingDesign, published: e.target.checked })}
-                />
-                Published
-              </label>
+
+            <input
+              ref={editAddInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
+              onChange={(e) => {
+                handleEditAddPhotos(e.target.files);
+                e.target.value = '';
+              }}
+              hidden
+            />
+            <input
+              ref={editReplaceInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif"
+              onChange={(e) => {
+                const targetImgId = editReplaceTargetIdRef.current;
+                if (targetImgId && e.target.files?.[0]) {
+                  handleEditReplacePhoto(targetImgId, e.target.files[0]);
+                }
+                e.target.value = '';
+              }}
+              hidden
+            />
+
+            {editAddProgress && <div className="sb-upload-progress">{editAddProgress}</div>}
+
+            <div className="sb-preview-grid">
+              {(editingDesign.images || []).map((img, idx) => {
+                const isBusyImg = editBusyImageId === img.id;
+                const totalImgs = editingDesign.images?.length || 0;
+                return (
+                  <div
+                    key={img.id}
+                    className={`sb-preview-item ${img.is_cover ? 'is-cover' : ''}`}
+                    draggable={!busy}
+                    onDragStart={() => setEditDragIdx(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (editDragIdx !== null) {
+                        handleEditReorder(editDragIdx, idx);
+                        setEditDragIdx(null);
+                      }
+                    }}
+                  >
+                    <div className="sb-preview-photo-box">
+                      <img src={img.thumbnail_url || img.image_url} alt={`Photo ${idx + 1}`} />
+                      {img.is_cover && <span className="sb-cover-tag">Cover</span>}
+                      <button
+                        type="button"
+                        className="sb-preview-remove"
+                        disabled={busy || isBusyImg || totalImgs <= 1}
+                        title={
+                          totalImgs <= 1
+                            ? 'At least one photograph must remain'
+                            : 'Remove this photograph'
+                        }
+                        onClick={() => handleEditRemovePhoto(img.id)}
+                        aria-label="Remove photograph"
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    <div className="sb-preview-actions">
+                      <button
+                        type="button"
+                        className="sb-mini-ctrl-btn"
+                        disabled={busy || idx === 0}
+                        onClick={() => handleEditReorder(idx, idx - 1)}
+                        title="Move left"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        className="sb-mini-ctrl-btn"
+                        disabled={busy || idx === totalImgs - 1}
+                        onClick={() => handleEditReorder(idx, idx + 1)}
+                        title="Move right"
+                      >
+                        →
+                      </button>
+                      <button
+                        type="button"
+                        className="sb-mini-ctrl-btn"
+                        disabled={busy || isBusyImg}
+                        onClick={() => {
+                          editReplaceTargetIdRef.current = img.id;
+                          editReplaceInputRef.current?.click();
+                        }}
+                      >
+                        {isBusyImg ? '...' : 'Replace'}
+                      </button>
+                      {!img.is_cover && (
+                        <button
+                          type="button"
+                          className="sb-mini-ctrl-btn is-gold"
+                          disabled={busy || isBusyImg}
+                          onClick={() => handleEditSetCover(img.id)}
+                        >
+                          Set Cover
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+
             <div className="sb-modal-actions">
               <button type="submit" className="sb-gold-cta" disabled={busy}>
-                Save Changes
+                Save Design Info
               </button>
               <button type="button" className="sb-outline-maroon-btn" onClick={() => setEditingDesign(null)}>
                 Cancel

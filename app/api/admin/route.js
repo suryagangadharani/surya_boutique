@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { admin, verifySameOrigin } from '../../../lib/auth';
-import { init, hasDatabase } from '../../../lib/db';
+import {
+  attachCoverAndCounts,
+  getMaxImagesPerDesign,
+  hasDatabase,
+  init,
+  withTransaction,
+} from '../../../lib/db';
 import {
   checkStorageHealth,
   safeDeleteLocalImage,
@@ -20,13 +26,15 @@ export async function GET() {
 
   try {
     const sql = await init();
-    const [designs, categories, banners, settingsRows, storageHealth] = await Promise.all([
+    const [rawDesigns, categories, banners, settingsRows, storageHealth] = await Promise.all([
       sql`SELECT * FROM designs ORDER BY created_at DESC`,
       sql`SELECT * FROM categories ORDER BY sort_order ASC, created_at ASC`,
       sql`SELECT * FROM banners ORDER BY sort_order ASC, created_at ASC`,
       sql`SELECT key, value FROM site_settings`,
       checkStorageHealth(),
     ]);
+
+    const designs = await attachCoverAndCounts(sql, rawDesigns);
 
     const settings = { ...DEFAULT_SETTINGS };
     for (const row of settingsRows) {
@@ -61,6 +69,7 @@ export async function GET() {
       settings,
       stats,
       storageConfigured: storageHealth.ok,
+      maxImagesPerDesign: getMaxImagesPerDesign(),
     });
   } catch (err) {
     return Response.json(
@@ -75,9 +84,20 @@ export async function POST(request) {
   if (!verifySameOrigin(request)) return badOrigin();
   if (!hasDatabase()) return noDb();
 
+  const savedFiles = [];
+
   try {
     const form = await request.formData();
-    const file = form.get('image');
+    const multiFiles = form
+      .getAll('images')
+      .filter((f) => f && typeof f !== 'string' && f.size > 0);
+    const singleFile = form.get('image');
+    const files = multiFiles.length
+      ? multiFiles
+      : singleFile && typeof singleFile !== 'string' && singleFile.size > 0
+      ? [singleFile]
+      : [];
+
     const title = String(form.get('title') || '').trim();
     const category = String(form.get('category') || '').trim();
     const description = String(form.get('description') || '').trim();
@@ -85,48 +105,89 @@ export async function POST(request) {
     const featured = form.get('featured') === 'on' || form.get('featured') === 'true';
     const publishedRaw = form.get('published');
     const published = publishedRaw === null ? true : publishedRaw === 'on' || publishedRaw === 'true';
+    const maxAllowed = getMaxImagesPerDesign();
 
-    if (!title || !category || !file || typeof file === 'string') {
+    if (!title || !category) {
       return Response.json(
-        { error: 'Valid image file, design title, and category are required.' },
+        { error: 'Design title and category are required.' },
         { status: 400 }
       );
     }
 
+    if (files.length === 0) {
+      return Response.json(
+        { error: 'At least one photograph is required before saving or publishing a design.' },
+        { status: 400 }
+      );
+    }
+
+    if (files.length > maxAllowed) {
+      return Response.json(
+        { error: `Maximum ${maxAllowed} photographs allowed per design.` },
+        { status: 400 }
+      );
+    }
+
+    const coverIndexRaw = Number(form.get('coverIndex') ?? 0);
+    const coverIndex =
+      Number.isInteger(coverIndexRaw) && coverIndexRaw >= 0 && coverIndexRaw < files.length
+        ? coverIndexRaw
+        : 0;
+
     const id = randomUUID();
     const designCode = `SB-${id.slice(0, 8).toUpperCase()}`;
     const sql = await init();
-    const saved = await saveUploadedFile(file, {
-      folder: 'designs',
-      id,
-      generateThumb: true,
-    });
 
-    try {
+    for (let i = 0; i < files.length; i += 1) {
+      const imgId = randomUUID();
+      const saved = await saveUploadedFile(files[i], {
+        folder: 'designs',
+        id: `${id.slice(0, 8)}-${imgId.slice(0, 8)}`,
+        generateThumb: true,
+      });
+      savedFiles.push({ imgId, ...saved, order: i, isCover: i === coverIndex });
+    }
+
+    const coverFile = savedFiles[coverIndex] || savedFiles[0];
+
+    const created = await withTransaction(async (tx) => {
       const slug = toSlug(category);
-      const existingCat = await sql`
+      const existingCat = await tx`
         SELECT id FROM categories WHERE lower(name) = lower(${category}) OR slug = ${slug} LIMIT 1
       `;
       if (!existingCat.length) {
-        await sql`
+        await tx`
           INSERT INTO categories (id, name, slug, cover_image, icon_key, sort_order, visible)
-          VALUES (${`cat-${randomUUID().slice(0, 8)}`}, ${category}, ${slug}, ${saved.imageUrl}, ${'maggam'}, ${20}, ${true})
+          VALUES (${`cat-${randomUUID().slice(0, 8)}`}, ${category}, ${slug}, ${coverFile.imageUrl}, ${'maggam'}, ${20}, ${true})
           ON CONFLICT DO NOTHING
         `;
       }
 
-      const rows = await sql`
+      const designRows = await tx`
         INSERT INTO designs (id, title, category, image, thumbnail, description, price, featured, published, design_code)
-        VALUES (${id}, ${title}, ${category}, ${saved.imageUrl}, ${saved.thumbnailUrl}, ${description}, ${price}, ${featured}, ${published}, ${designCode})
+        VALUES (${id}, ${title}, ${category}, ${coverFile.imageUrl}, ${coverFile.thumbnailUrl}, ${description}, ${price}, ${featured}, ${published}, ${designCode})
         RETURNING *
       `;
-      return Response.json({ ok: true, design: rows[0] });
-    } catch (err) {
-      await safeDeleteLocalImage(saved.imageUrl);
-      throw err;
-    }
+
+      const insertedImages = [];
+      for (const sf of savedFiles) {
+        const imgRows = await tx`
+          INSERT INTO design_images (id, design_id, image_url, thumbnail_url, is_cover, display_order)
+          VALUES (${sf.imgId}, ${id}, ${sf.imageUrl}, ${sf.thumbnailUrl}, ${sf.isCover}, ${sf.order})
+          RETURNING *
+        `;
+        insertedImages.push(imgRows[0]);
+      }
+
+      return { ...designRows[0], images: insertedImages, image_count: insertedImages.length };
+    });
+
+    return Response.json({ ok: true, design: created });
   } catch (err) {
-    const status = /Invalid|Unsupported|size|required/i.test(err?.message || '') ? 400 : 500;
+    for (const sf of savedFiles) {
+      await safeDeleteLocalImage(sf.imageUrl);
+    }
+    const status = /Invalid|Unsupported|size|required|Maximum/i.test(err?.message || '') ? 400 : 500;
     return Response.json(
       { error: err?.message || 'Upload failed. Check storage configuration.' },
       { status }
@@ -169,7 +230,7 @@ export async function PATCH(request) {
         oldImageUrl = current[0]?.image || null;
         const saved = await saveUploadedFile(file, {
           folder: 'designs',
-          id: `${id}-${Date.now()}`,
+          id: `${id.slice(0, 8)}-${Date.now()}`,
           generateThumb: true,
         });
         newImageUrl = saved.imageUrl;
@@ -190,25 +251,58 @@ export async function PATCH(request) {
       return Response.json({ error: 'Design id, title, and category are required.' }, { status: 400 });
     }
 
-    const updated = newImageUrl
-      ? await sql`
-          UPDATE designs
-          SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}, image = ${newImageUrl}, thumbnail = ${newThumbUrl || ''}
-          WHERE id = ${id}
-          RETURNING *
-        `
-      : await sql`
-          UPDATE designs
-          SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}
-          WHERE id = ${id}
-          RETURNING *
+    if (published) {
+      const imgCount = await sql`SELECT COUNT(*)::int AS c FROM design_images WHERE design_id = ${id}`;
+      if ((imgCount[0]?.c ?? 0) === 0 && !newImageUrl) {
+        return Response.json(
+          { error: 'At least one photograph is required before publishing a design.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const updated = await withTransaction(async (tx) => {
+      const rows = newImageUrl
+        ? await tx`
+            UPDATE designs
+            SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}, image = ${newImageUrl}, thumbnail = ${newThumbUrl || ''}
+            WHERE id = ${id}
+            RETURNING *
+          `
+        : await tx`
+            UPDATE designs
+            SET title = ${title}, category = ${category}, description = ${description}, price = ${price}, featured = ${featured}, published = ${published}
+            WHERE id = ${id}
+            RETURNING *
+          `;
+
+      if (newImageUrl) {
+        const coverRows = await tx`
+          SELECT id FROM design_images WHERE design_id = ${id} AND is_cover = true LIMIT 1
         `;
+        if (coverRows.length) {
+          await tx`
+            UPDATE design_images
+            SET image_url = ${newImageUrl}, thumbnail_url = ${newThumbUrl || ''}
+            WHERE id = ${coverRows[0].id}
+          `;
+        } else {
+          await tx`
+            INSERT INTO design_images (id, design_id, image_url, thumbnail_url, is_cover, display_order)
+            VALUES (${`img-${randomUUID().slice(0, 12)}`}, ${id}, ${newImageUrl}, ${newThumbUrl || ''}, ${true}, ${0})
+          `;
+        }
+      }
+
+      return rows[0] || null;
+    });
 
     if (newImageUrl && oldImageUrl && oldImageUrl !== newImageUrl) {
       await safeDeleteLocalImage(oldImageUrl);
     }
 
-    return Response.json({ ok: true, design: updated[0] || null });
+    const [hydrated] = updated ? await attachCoverAndCounts(sql, [updated]) : [null];
+    return Response.json({ ok: true, design: hydrated });
   } catch (err) {
     return Response.json({ error: err?.message || 'Failed to update design' }, { status: 500 });
   }
@@ -225,9 +319,13 @@ export async function DELETE(request) {
       return Response.json({ error: 'Design id is required' }, { status: 400 });
     }
     const sql = await init();
+    const imgRows = await sql`SELECT image_url FROM design_images WHERE design_id = ${id}`;
     const rows = await sql`DELETE FROM designs WHERE id = ${id} RETURNING image`;
-    if (rows.length) {
-      await safeDeleteLocalImage(rows[0].image);
+
+    const toDelete = new Set(imgRows.map((r) => r.image_url));
+    if (rows[0]?.image) toDelete.add(rows[0].image);
+    for (const url of toDelete) {
+      await safeDeleteLocalImage(url);
     }
     return Response.json({ ok: true });
   } catch (err) {

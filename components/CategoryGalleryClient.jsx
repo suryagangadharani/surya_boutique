@@ -1,10 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
-  buildDesignWhatsAppMessage,
-  buildWhatsAppLink,
   DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
   formatDesignCode,
@@ -12,17 +11,42 @@ import {
 } from '../lib/defaults';
 import { SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
-import { DesignLightbox } from './DesignLightbox';
-import { CategoryIcon, LotusDividerOrnament, WhatsAppIcon } from './Ornaments';
+import { CategoryIcon, LotusDividerOrnament } from './Ornaments';
 
-export function CategoryGalleryClient({ category, designs = [], categories = DEFAULT_CATEGORIES, settings = DEFAULT_SETTINGS }) {
+export function CategoryGalleryClient({
+  category,
+  designs = [],
+  categories = DEFAULT_CATEGORIES,
+  settings = DEFAULT_SETTINGS,
+}) {
+  const pathname = usePathname();
   const [query, setQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('latest');
-  const [selectedDesign, setSelectedDesign] = useState(null);
 
   const visibleCategories = (categories && categories.length ? categories : DEFAULT_CATEGORIES).filter(
     (c) => c.visible !== false
   );
+
+  // Restore scroll position when returning from Design Details page
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const key = `sb_scroll_${pathname}`;
+    const saved = sessionStorage.getItem(key);
+    if (saved) {
+      const y = Number(saved);
+      if (Number.isFinite(y) && y > 0) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: y, behavior: 'auto' });
+        });
+      }
+      sessionStorage.removeItem(key);
+    }
+  }, [pathname]);
+
+  function rememberScroll() {
+    if (typeof window === 'undefined') return;
+    sessionStorage.setItem(`sb_scroll_${pathname}`, String(window.scrollY));
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -35,6 +59,9 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
       if (sortOrder === 'featured') {
         const featDiff = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
         if (featDiff !== 0) return featDiff;
+      }
+      if (sortOrder === 'code') {
+        return formatDesignCode(a).localeCompare(formatDesignCode(b));
       }
       return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
     });
@@ -66,10 +93,7 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
         {/* Category Banner */}
         <section className="sb-cat-hero">
           <div className="sb-cat-hero-bg">
-            <img
-              src={category.cover_image || '/images/cat-maggam.jpg'}
-              alt={category.name}
-            />
+            <img src={category.cover_image || '/images/cat-maggam.jpg'} alt={category.name} />
             <div className="sb-cat-hero-scrim" aria-hidden="true" />
           </div>
 
@@ -79,7 +103,10 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
             </Link>
             <div className="sb-cat-title-row">
               <span className="sb-cat-badge-icon">
-                <CategoryIcon iconKey={category.icon_key || toSlug(category.name)} className="sb-collection-svg" />
+                <CategoryIcon
+                  iconKey={category.icon_key || toSlug(category.name)}
+                  className="sb-collection-svg"
+                />
               </span>
               <div>
                 <small className="sb-cat-eyebrow">SURYA BOUTIQUE COLLECTION</small>
@@ -89,7 +116,7 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
           </div>
         </section>
 
-        {/* Search, Sort & Gallery Grid */}
+        {/* Search, Sort & Pinterest-style Masonry Gallery */}
         <section className="sb-section">
           <div className="sb-container">
             <div className="sb-cat-toolbar">
@@ -105,7 +132,7 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
                 <input
                   type="search"
                   className="sb-search-input"
-                  placeholder={`Search ${category.name}...`}
+                  placeholder="Search by code or name..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   aria-label="Search designs"
@@ -118,58 +145,29 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
                 >
                   <option value="latest">Latest First</option>
                   <option value="featured">Featured First</option>
+                  <option value="code">Design Code</option>
                 </select>
               </div>
             </div>
 
             {filtered.length > 0 ? (
-              <div className="sb-gallery-grid">
+              <div className="sb-pin-masonry" aria-label={`${category.name} embroidery gallery`}>
                 {filtered.map((item) => {
                   const code = formatDesignCode(item);
-                  const waHref = buildWhatsAppLink(
-                    settings.whatsapp_number,
-                    buildDesignWhatsAppMessage(item)
-                  );
+                  const coverSrc = item.thumbnail || item.image;
                   return (
-                    <article key={item.id} className="sb-gallery-card">
-                      <button
-                        type="button"
-                        className="sb-gallery-photo-btn"
-                        onClick={() => setSelectedDesign(item)}
-                      >
-                        <img src={item.thumbnail || item.image} alt={item.title} loading="lazy" />
-                        {item.featured && <span className="sb-featured-badge">Featured</span>}
-                        <span className="sb-zoom-hint">Tap to Preview</span>
-                      </button>
-
-                      <div className="sb-gallery-card-body">
-                        <div className="sb-gallery-card-meta">
-                          <small>{code}</small>
-                          {item.price && <strong className="sb-price-tag">₹{item.price}</strong>}
-                        </div>
-                        <h3>{item.title}</h3>
-                        {item.description && <p className="sb-gallery-desc">{item.description}</p>}
-
-                        <div className="sb-gallery-card-actions">
-                          <button
-                            type="button"
-                            className="sb-outline-maroon-btn"
-                            onClick={() => setSelectedDesign(item)}
-                          >
-                            Full Preview
-                          </button>
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="sb-mini-wa-btn"
-                          >
-                            <WhatsAppIcon className="sb-icon-wa-sm" />
-                            <span>Enquire</span>
-                          </a>
-                        </div>
+                    <Link
+                      key={item.id}
+                      href={`/design/${encodeURIComponent(code)}`}
+                      className="sb-pin-card"
+                      onClick={rememberScroll}
+                      aria-label={`View design ${code}`}
+                    >
+                      <div className="sb-pin-photo">
+                        <img src={coverSrc} alt={`${item.title || code} (${code})`} loading="lazy" />
                       </div>
-                    </article>
+                      <div className="sb-pin-code">{code}</div>
+                    </Link>
                   );
                 })}
               </div>
@@ -181,11 +179,16 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
                     : `No ${category.name} uploaded yet`}
                 </p>
                 <p className="sb-empty-sub">
-                  Contact us on WhatsApp to request custom {category.name.toLowerCase()} patterns tailored for your occasion.
+                  Contact us on WhatsApp to request custom {category.name.toLowerCase()} patterns
+                  tailored for your occasion.
                 </p>
                 <div className="sb-empty-actions">
                   {query && (
-                    <button type="button" className="sb-outline-maroon-btn" onClick={() => setQuery('')}>
+                    <button
+                      type="button"
+                      className="sb-outline-maroon-btn"
+                      onClick={() => setQuery('')}
+                    >
                       Clear Search
                     </button>
                   )}
@@ -200,13 +203,6 @@ export function CategoryGalleryClient({ category, designs = [], categories = DEF
       </main>
 
       <SiteFooter settings={settings} />
-
-      <DesignLightbox
-        design={selectedDesign}
-        settings={settings}
-        onClose={() => setSelectedDesign(null)}
-        allowZoom
-      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   DEFAULT_BANNERS,
@@ -12,7 +12,6 @@ import {
 import { SiteHeader } from './SiteHeader';
 import { HeroSlider } from './HeroSlider';
 import { SiteFooter } from './SiteFooter';
-import { DesignLightbox } from './DesignLightbox';
 import { CategoryIcon, LotusDividerOrnament, ServiceIcon } from './Ornaments';
 
 const SERVICES = [
@@ -30,12 +29,31 @@ export function HomeClient({ initialData }) {
     settings = DEFAULT_SETTINGS,
   } = initialData || {};
 
-  const [selectedDesign, setSelectedDesign] = useState(null);
   const carouselRef = useRef(null);
 
   const visibleCategories = (categories && categories.length ? categories : DEFAULT_CATEGORIES).filter(
     (c) => c.visible !== false
   );
+
+  // Restore scroll position when returning from Design Details page
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = sessionStorage.getItem('sb_scroll_/');
+    if (saved) {
+      const y = Number(saved);
+      if (Number.isFinite(y) && y > 0) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: y, behavior: 'auto' });
+        });
+      }
+      sessionStorage.removeItem('sb_scroll_/');
+    }
+  }, []);
+
+  function rememberScroll() {
+    if (typeof window === 'undefined') return;
+    sessionStorage.setItem('sb_scroll_/', String(window.scrollY));
+  }
 
   function scrollCarousel(direction) {
     const el = carouselRef.current;
@@ -138,7 +156,7 @@ export function HomeClient({ initialData }) {
           </div>
         </section>
 
-        {/* 5. Latest Designs Carousel (Real PostgreSQL Designs Only) */}
+        {/* 5. Latest Designs Carousel (Real PostgreSQL Designs Linking to Design Details) */}
         <section id="latest-designs" className="sb-section sb-latest-section">
           <div className="sb-container">
             <div className="sb-ornamental-heading">
@@ -159,27 +177,26 @@ export function HomeClient({ initialData }) {
                 </button>
 
                 <div ref={carouselRef} className="sb-carousel-track">
-                  {designs.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="sb-design-tile"
-                      onClick={() => setSelectedDesign(item)}
-                    >
-                      <div className="sb-design-photo-wrap">
-                        <img src={item.thumbnail || item.image} alt={item.title} loading="lazy" />
-                        {item.featured && <span className="sb-featured-badge">Featured</span>}
-                      </div>
-                      <div className="sb-design-tile-caption">
-                        <small>{formatDesignCode(item)}</small>
-                        <h3>{item.title}</h3>
-                        <div className="sb-design-tile-sub">
-                          <span>{item.category}</span>
-                          {item.price && <strong>₹{item.price}</strong>}
+                  {designs.map((item) => {
+                    const code = formatDesignCode(item);
+                    return (
+                      <Link
+                        key={item.id}
+                        href={`/design/${encodeURIComponent(code)}`}
+                        className="sb-design-tile"
+                        onClick={rememberScroll}
+                      >
+                        <div className="sb-design-photo-wrap">
+                          <img src={item.thumbnail || item.image} alt={item.title} loading="lazy" />
+                          {item.featured && <span className="sb-featured-badge">Featured</span>}
                         </div>
-                      </div>
-                    </button>
-                  ))}
+                        <div className="sb-design-tile-caption">
+                          <small>{code}</small>
+                          <h3>{item.title}</h3>
+                        </div>
+                      </Link>
+                    );
+                  })}
                 </div>
 
                 <button
@@ -205,12 +222,6 @@ export function HomeClient({ initialData }) {
       </main>
 
       <SiteFooter settings={settings} />
-
-      <DesignLightbox
-        design={selectedDesign}
-        settings={settings}
-        onClose={() => setSelectedDesign(null)}
-      />
     </div>
   );
 }
