@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 220" fill="none">
+  <defs>
+    <linearGradient id="gold3d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6C4"/>
+      <stop offset="28%" stop-color="#FFD45C"/>
+      <stop offset="65%" stop-color="#D19B30"/>
+      <stop offset="100%" stop-color="#8B5E14"/>
+    </linearGradient>
+    <linearGradient id="goldText" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7CE"/>
+      <stop offset="32%" stop-color="#FFE07D"/>
+      <stop offset="65%" stop-color="#D49E32"/>
+      <stop offset="100%" stop-color="#8E6012"/>
+    </linearGradient>
+    <radialGradient id="sunOrb" cx="50%" cy="68%" r="52%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="30%" stop-color="#FFF1A8"/>
+      <stop offset="68%" stop-color="#FFD45C"/>
+      <stop offset="100%" stop-color="#C99832"/>
+    </radialGradient>
+    <linearGradient id="swash" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFD45C"/>
+      <stop offset="50%" stop-color="#B02454"/>
+      <stop offset="100%" stop-color="#FFD45C"/>
+    </linearGradient>
+    <filter id="emboss" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#1E0009" flood-opacity="0.75"/>
+    </filter>
+    <filter id="sunGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer Golden Halo Arch -->
+  <path d="M98 112 A112 104 0 0 1 322 112" stroke="url(#gold3d)" stroke-width="1.6" opacity="0.72"/>
+  <path d="M110 108 A100 92 0 0 1 310 108" stroke="url(#gold3d)" stroke-width="0.75" opacity="0.45"/>
+
+  <!-- Sun Rays -->
+  <g fill="url(#gold3d)" filter="url(#emboss)">
+    <polygon points="210,16 213.5,48 206.5,48"/>
+    <polygon points="186,19 197,50 191,52"/>
+    <polygon points="234,19 229,52 223,50"/>
+    <polygon points="163,29 182,56 177,59"/>
+    <polygon points="257,29 243,59 238,56"/>
+    <polygon points="142,45 168,66 164,70"/>
+    <polygon points="278,45 256,70 252,66"/>
+    <polygon points="127,65 159,78 156,82"/>
+    <polygon points="293,65 264,82 261,78"/>
+    <polygon points="118,86 154,91 153,95"/>
+    <polygon points="302,86 267,95 266,91"/>
+  </g>
+
+  <!-- Rising Sun Dome -->
+  <path d="M167 98 A43 43 0 0 1 253 98 Z" fill="url(#sunOrb)" filter="url(#sunGlow)"/>
+
+  <!-- Curved Maroon & Gold Horizon -->
+  <path d="M114 106 Q210 83 306 106 Q210 92 114 106 Z" fill="#4D001A" stroke="url(#gold3d)" stroke-width="1.8"/>
+  <path d="M126 108 Q210 88 294 108" stroke="#FFE99B" stroke-width="0.9" opacity="0.8"/>
+
+  <!-- Metallic 3D SURYA Lettering -->
+  <g filter="url(#emboss)">
+    <text x="210" y="156" text-anchor="middle" fill="url(#goldText)" stroke="#6B440B" stroke-width="0.9" font-family="Cinzel, Georgia, 'Times New Roman', serif" font-weight="700" font-size="56" letter-spacing="7">SURYA</text>
+  </g>
+
+  <!-- Ornamental Swash Under SURYA -->
+  <path d="M108 164 Q188 180 282 154 Q212 174 114 161 Z" fill="url(#swash)" stroke="#FFD45C" stroke-width="0.7"/>
+  <circle cx="210" cy="166" r="2.6" fill="#FFD45C"/>
+
+  <!-- BOUTIQUE Underlined Lettering -->
+  <g filter="url(#emboss)">
+    <line x1="88" y1="186" x2="138" y2="186" stroke="url(#gold3d)" stroke-width="1.2"/>
+    <polygon points="84,186 88,183 92,186 88,189" fill="#FFD45C"/>
+    <text x="210" y="191" text-anchor="middle" fill="url(#goldText)" font-family="Cinzel, Georgia, serif" font-weight="600" font-size="16" letter-spacing="8">BOUTIQUE</text>
+    <line x1="282" y1="186" x2="332" y2="186" stroke="url(#gold3d)" stroke-width="1.2"/>
+    <polygon points="328,186 332,183 336,186 332,189" fill="#FFD45C"/>
+  </g>
+</svg>

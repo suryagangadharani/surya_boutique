@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: surya-boutique-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: surya_boutique
+      POSTGRES_USER: surya_boutique_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_db_password}
+    volumes:
+      - surya-boutique-pgdata:/var/lib/postgresql/data
+    networks:
+      - surya-boutique-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U surya_boutique_user -d surya_boutique"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: surya-boutique-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: postgresql://surya_boutique_user:${POSTGRES_PASSWORD:-change_me_strong_db_password}@db:5432/surya_boutique
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD before starting}
+      SESSION_SECRET: ${SESSION_SECRET:?Set a 32+ char SESSION_SECRET before starting}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_WHATSAPP_NUMBER: ${NEXT_PUBLIC_WHATSAPP_NUMBER:-918500441833}
+      NEXT_PUBLIC_INSTAGRAM_URL: ${NEXT_PUBLIC_INSTAGRAM_URL:-https://www.instagram.com/Surya_Boutique_Jrg/}
+    volumes:
+      - surya-boutique-uploads:/app/uploads
+    ports:
+      # Local testing only; in Coolify do NOT bind host port 3000 (reverse proxy handles traffic)
+      - "127.0.0.1:3000:3000"
+    networks:
+      - surya-boutique-net
+
+volumes:
+  surya-boutique-pgdata:
+    name: surya-boutique-pgdata
+  surya-boutique-uploads:
+    name: surya-boutique-uploads
+
+networks:
+  surya-boutique-net:
+    name: surya-boutique-net
+    driver: bridge

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#7B002B"/>
+      <stop offset="100%" stop-color="#35000F"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2AE"/>
+      <stop offset="45%" stop-color="#FFD45C"/>
+      <stop offset="100%" stop-color="#B9821E"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="60%" r="55%">
+      <stop offset="0%" stop-color="#FFFBE0"/>
+      <stop offset="50%" stop-color="#FFD45C"/>
+      <stop offset="100%" stop-color="#C99832"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#gold)" stroke-width="1.5" opacity="0.85"/>
+  <!-- Sun rays -->
+  <g fill="url(#gold)">
+    <polygon points="32,7 34,17 30,17"/>
+    <polygon points="20,10 25,19 22,20"/>
+    <polygon points="44,10 42,20 39,19"/>
+    <polygon points="11,18 19,24 17,27"/>
+    <polygon points="53,18 47,27 45,24"/>
+    <polygon points="7,29 17,31 16,34"/>
+    <polygon points="57,29 48,34 47,31"/>
+  </g>
+  <!-- Rising Sun -->
+  <path d="M19 36 A13 13 0 0 1 45 36 Z" fill="url(#sun)"/>
+  <!-- Curved Horizon -->
+  <path d="M9 39 Q32 31 55 39" stroke="url(#gold)" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- SURYA stylized mark -->
+  <text x="32" y="53" text-anchor="middle" fill="url(#gold)" font-family="Georgia, serif" font-weight="700" font-size="11.5" letter-spacing="1.6">SURYA</text>
+</svg>

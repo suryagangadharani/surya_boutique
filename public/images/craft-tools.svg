@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 200" fill="none">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0A8"/>
+      <stop offset="35%" stop-color="#FFD45C"/>
+      <stop offset="70%" stop-color="#C99832"/>
+      <stop offset="100%" stop-color="#7D5611"/>
+    </linearGradient>
+    <linearGradient id="spoolGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8A5E14"/>
+      <stop offset="28%" stop-color="#F6C956"/>
+      <stop offset="52%" stop-color="#FFF2B2"/>
+      <stop offset="78%" stop-color="#C99832"/>
+      <stop offset="100%" stop-color="#6B440B"/>
+    </linearGradient>
+    <linearGradient id="spoolMaroon" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#35000F"/>
+      <stop offset="35%" stop-color="#8B153D"/>
+      <stop offset="55%" stop-color="#B82A5A"/>
+      <stop offset="85%" stop-color="#5E001F"/>
+      <stop offset="100%" stop-color="#29000B"/>
+    </linearGradient>
+    <linearGradient id="tapeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E6B23A"/>
+      <stop offset="50%" stop-color="#FFE17D"/>
+      <stop offset="100%" stop-color="#B9821E"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#170007" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+
+  <!-- Coiled Golden Measuring Tape -->
+  <g filter="url(#softShadow)">
+    <path d="M52 146 C92 162, 164 166, 206 146 C230 135, 224 114, 190 109 C155 104, 114 114, 92 127 C72 139, 86 156, 128 158 C176 160, 232 144, 286 154 L278 171 C224 162, 170 177, 118 174 C70 171, 32 158, 42 138 Z" fill="url(#tapeGrad)" stroke="#7D5611" stroke-width="1.4"/>
+    <!-- Tape tick marks -->
+    <g stroke="#4E2D06" stroke-width="1.3" opacity="0.8">
+      <line x1="68" y1="152" x2="70" y2="161"/>
+      <line x1="84" y1="156" x2="85" y2="166"/>
+      <line x1="100" y1="160" x2="101" y2="170"/>
+      <line x1="116" y1="162" x2="117" y2="172"/>
+      <line x1="132" y1="163" x2="133" y2="173"/>
+      <line x1="148" y1="162" x2="149" y2="172"/>
+      <line x1="164" y1="160" x2="165" y2="170"/>
+      <line x1="180" y1="158" x2="181" y2="168"/>
+      <line x1="196" y1="155" x2="197" y2="165"/>
+      <line x1="212" y1="152" x2="213" y2="162"/>
+      <line x1="228" y1="151" x2="229" y2="161"/>
+      <line x1="244" y1="151" x2="245" y2="161"/>
+      <line x1="260" y1="153" x2="261" y2="163"/>
+    </g>
+    <!-- Loose golden zari thread -->
+    <path d="M98 118 C64 128, 36 112, 22 126 C10 138, 28 156, 56 150" stroke="#FFD45C" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Tall Gold Silk Thread Spool -->
+  <g transform="translate(150, 26)" filter="url(#softShadow)">
+    <ellipse cx="42" cy="108" rx="40" ry="12" fill="#5D3D0A" stroke="#FFD45C" stroke-width="1"/>
+    <rect x="10" y="16" width="64" height="90" rx="6" fill="url(#spoolGold)"/>
+    <!-- Thread grooves -->
+    <g stroke="#8E6012" stroke-width="1.1" opacity="0.45">
+      <path d="M10 26 Q42 32 74 26"/>
+      <path d="M10 34 Q42 40 74 34"/>
+      <path d="M10 42 Q42 48 74 42"/>
+      <path d="M10 50 Q42 56 74 50"/>
+      <path d="M10 58 Q42 64 74 58"/>
+      <path d="M10 66 Q42 72 74 66"/>
+      <path d="M10 74 Q42 80 74 74"/>
+      <path d="M10 82 Q42 88 74 82"/>
+      <path d="M10 90 Q42 96 74 90"/>
+      <path d="M10 98 Q42 104 74 98"/>
+    </g>
+    <ellipse cx="42" cy="16" rx="40" ry="11" fill="url(#goldGrad)" stroke="#FFF0A8" stroke-width="1"/>
+    <ellipse cx="42" cy="16" rx="12" ry="4" fill="#35000F" stroke="#C99832" stroke-width="1"/>
+  </g>
+
+  <!-- Maroon Silk Thread Spool -->
+  <g transform="translate(244, 44)" filter="url(#softShadow)">
+    <ellipse cx="34" cy="90" rx="34" ry="10" fill="#5D3D0A" stroke="#FFD45C" stroke-width="1"/>
+    <rect x="7" y="14" width="54" height="75" rx="5" fill="url(#spoolMaroon)"/>
+    <g stroke="#D96B90" stroke-width="1" opacity="0.35">
+      <path d="M7 24 Q34 29 61 24"/>
+      <path d="M7 33 Q34 38 61 33"/>
+      <path d="M7 42 Q34 47 61 42"/>
+      <path d="M7 51 Q34 56 61 51"/>
+      <path d="M7 60 Q34 65 61 60"/>
+      <path d="M7 69 Q34 74 61 69"/>
+      <path d="M7 78 Q34 83 61 78"/>
+    </g>
+    <ellipse cx="34" cy="14" rx="34" ry="9.5" fill="url(#goldGrad)" stroke="#FFF0A8" stroke-width="1"/>
+    <ellipse cx="34" cy="14" rx="10" ry="3.5" fill="#35000F" stroke="#C99832" stroke-width="1"/>
+  </g>
+
+  <!-- Embroidery Needle -->
+  <g transform="translate(76, 56) rotate(-28)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="84" height="3.2" rx="1.6" fill="url(#goldGrad)"/>
+    <ellipse cx="75" cy="1.6" rx="5" ry="0.9" fill="#35000F"/>
+    <path d="M-8 1.6 L4 0 L4 3.2 Z" fill="#FFF3B8"/>
+  </g>
+</svg>
